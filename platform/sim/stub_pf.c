@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 Kim Schultz
  * stub_pf: do-nothing platform functions for the unit tests (MIDI goes to a counter, storage to memory). */
+#include <string.h>
 #include "s4a.h"
 
 uint32_t test_ms;

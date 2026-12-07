@@ -46,7 +46,8 @@ static void push(uint32_t at, uint8_t st, uint8_t d1, uint8_t d2, uint8_t ports,
         int i = (ev_hint + k) & (NEV - 1);
         if (ev[i].state == 0) {
             ev[i].at = at; ev[i].st = st; ev[i].d1 = d1; ev[i].d2 = d2; ev[i].ports = ports; ev[i].part = part; ev[i].inst = inst;
-            __atomic_store_n(&ev[i].state, 1, __ATOMIC_RELEASE);
+            s4_barrier();                           /* the fields first, then the slot is the tick's */
+            ev[i].state = 1;
             ev_hint = i + 1;
             return;
         }
@@ -93,10 +94,12 @@ static void dispatch(uint32_t now)
     for (int pass = 0; pass < 2; pass++)            /* note-offs first, then the rest */
         for (int i = 0; i < NEV; i++) {
             Ev *e = &ev[i];
-            if (__atomic_load_n(&e->state, __ATOMIC_ACQUIRE) != 1 || (int32_t)(e->at - now) > 0) continue;
+            if (e->state != 1 || (int32_t)(e->at - now) > 0) continue;
+            s4_barrier();
             if (((e->st & 0xF0) == 0x80) != (pass == 0)) continue;
             fire(e);
-            __atomic_store_n(&e->state, 0, __ATOMIC_RELEASE);
+            s4_barrier();
+            e->state = 0;
         }
 }
 static void flush_sounding(void)

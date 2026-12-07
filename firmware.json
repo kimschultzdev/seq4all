@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "seq4all",
+  "name": "seq4all",
+  "author": "Kim Schultz",
+  "license": "GPL-3.0-or-later",
+  "tagline": "a MIDI sequencer: steps, chords, melodies, particles, chance and breakbeats",
+  "description": "seq4all makes no sound: it plays your synths over MIDI (USB, Bluetooth, USB host). Seven modes: an 8-track step sequencer with performance tricks on the buttons, a physics particle sequencer, famous chord progressions to play live, melodies, chords with melodies, chance music and an Amen-break drummer for drum and bass and breakbeat. Names in plain feelings or in music theory, your choice.",
+  "tags": ["sequencer", "midi", "chords", "generative"],
+  "source": "https://github.com/kimschultzdev/seq4all",
+  "screenshot": "docs/img/steps.png",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["bluetooth-midi", "bluetooth-midi-devices", "usb-midi-host", "velocity", "pressure", "screen-reader"]
+  },
+  "credits": "Made by Kim Schultz (@kimschultz.jpg, kimschultz.com.br) on fm1-base."
+}

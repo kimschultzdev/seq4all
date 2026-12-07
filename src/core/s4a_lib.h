@@ -12,6 +12,17 @@
 
 #define S4_PI 3.14159265358979f
 
+/* the FM-1's libc has these three and no string.h: declared here (the parentheses keep a computer's string.h macros
+ * from expanding them) */
+void *(memcpy)(void *d, const void *s, size_t n);
+void *(memset)(void *d, int c, size_t n);
+int (memcmp)(const void *a, const void *b, size_t n);
+
+/* the main loop and the 1 kHz tick share a little state (the event pool's slots). The FM-1 has one core and no atomic
+ * byte operations: a volatile byte, written after a compiler barrier, is the hand-over (an interrupt sees memory in
+ * program order on it). The simulator runs both on one thread. */
+#define s4_barrier() __asm__ __volatile__("" ::: "memory")
+
 typedef union { float f; uint32_t u; } s4_bits;
 
 static inline float s4_fabsf(float x) { s4_bits b; b.f = x; b.u &= 0x7FFFFFFFu; return b.f; }

@@ -6,7 +6,6 @@
  * so the same code runs on the FM-1 (app) and in the simulator (platform/sim). */
 #pragma once
 #include <stdint.h>
-#include <string.h>                  /* memcpy, memset, memcmp: the FM-1 has these three */
 #include "s4a_lib.h"
 #include "s4a_platform.h"
 

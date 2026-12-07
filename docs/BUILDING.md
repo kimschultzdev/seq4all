@@ -22,12 +22,26 @@ The FM-1 side is `app/` (fm1-base's layout: `app/app.h`, `app/app.c`, `app/fm1.t
 compiled as fm1-base's separate units (`o2` in fm1.toml) through the `app/src` link, and talks to the platform only
 through `src/core/s4a_platform.h`.
 
-1. Put fm1-base beside the app as a submodule, as its template expects:
-   `git submodule add https://github.com/charlesvestal/fm1-base base` (then `git submodule update --init --recursive`).
-2. Build: `base/tools/build.py app` gives `app/build/seq4all.fwsc` (needs the JieLi toolchain; fm1-base's README
-   has the container and `tools/get_toolchain.sh`). `base/tools/build.py app --host` builds fm1-base's own host
-   simulator of the firmware.
-3. Install: `python3 base/tools/fm1_install.py app/build/seq4all.fwsc`, or fm1-base's web installer.
+fm1-base is the `base/` submodule (`git submodule update --init --recursive` after a clone). On a Mac, once:
+
+```
+brew install colima docker fribidi                      # JieLi's tools are Linux x86-64: a small Linux VM runs them
+colima start --vm-type vz --vz-rosetta --cpu 2 --memory 2 --disk 12
+cd base && sh tools/setup_toolchain.sh --only jieli,ac79-sdk,python    # pinned, hash-checked, into base/.toolchain
+uv pip install --python .venv/bin/python mido python-rtmidi            # for the installer
+```
+
+Then, from `base/` (colima running):
+
+```
+DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/python tools/build.py ../app          # ../app/build/seq4all.fwsc
+DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/python tools/build.py ../app --host   # fm1-base's host simulator
+.venv/bin/python tools/fm1_install.py ../app/build/seq4all.fwsc                              # install over USB-MIDI
+.venv/bin/python tools/fm1_remote.py screen log crashes                                       # the FM-1's log
+```
+
+(`DYLD_FALLBACK_LIBRARY_PATH` lets Pillow find Homebrew's FriBiDi for the fonts.) `colima stop` afterwards frees
+the VM's memory; `colima delete` its ~2 GB of disk.
 
 Releases can be built and signed on GitHub instead (fm1-base's `template/.github/workflows/release.yml`, the shared
 FM-1 builder), which needs no toolchain on the Mac.

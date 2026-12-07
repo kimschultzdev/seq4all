@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Kim Schultz
  * seq4all unit tests (make test): theory, the formatter, storage, timing, capture, and that every name fits
  * where it is drawn. Runs the real core against platform/sim/stub_pf.c. */
+#include <string.h>
 #include "s4a.h"
 #include "gfx.h"
 #include <stdio.h>

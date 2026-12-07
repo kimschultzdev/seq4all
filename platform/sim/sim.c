@@ -8,6 +8,7 @@
  * Commands: tap|press|release=BUTTON, key|keyup|tapkey=N (0..26), turn=ENCODER:d, master=0..4095,
  * shot=file.png, nerd=0|1, theme=n, holdkey=N:ms. Buttons: FX SEL ENV LFO EDIT GLO HOME SAVE ARP SEQ PLAY REC
  * OCTDN OCTUP. Encoders: SELECT ALGO PRESET K1 K2 K3 K4. */
+#include <string.h>
 #include "s4a.h"
 #include "theme.h"
 #include <stdio.h>

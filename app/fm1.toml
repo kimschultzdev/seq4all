@@ -4,6 +4,8 @@ id_prefix = "FM-1_54"          # each firmware has its own: dev FM-1_5400, relea
 usb_manufacturer = "seq4all"
 usb_product = "seq4all FM-1"
 usb_serial = true
+usb_audio_in = false          # seq4all makes no sound: USB MIDI only (and 16 KB of RAM back)
+usb_audio_out = false
 # the core (src/, linked here as app/src) is compiled apart from fm1-base's unity build, at -O2
 o2 = ["src/core/*.c", "src/ui/*.c"]
 include = ["src/core", "src/ui"]
