@@ -1,0 +1,22 @@
+# seq4all's build settings for fm1-base (base/tools/build.py app). See docs/BUILDING.md.
+name = "SEQ4ALL"
+id_prefix = "FM-1_54"          # each firmware has its own: dev FM-1_5400, releases FM-1_54XXYYZZ
+usb_manufacturer = "seq4all"
+usb_product = "seq4all FM-1"
+usb_serial = true
+# the core (src/, linked here as app/src) is compiled apart from fm1-base's unity build, at -O2
+o2 = ["src/core/*.c", "src/ui/*.c"]
+include = ["src/core", "src/ui"]
+ble = true                     # Bluetooth MIDI to a computer or phone
+ble_stack = "own"              # fm1-base's own stack: nothing of JieLi's SDK linked
+ble_central = true             # and to Bluetooth MIDI synths (Settings > CONNECT)
+usb_host = true                # USB synths plugged into the FM-1 (Settings > CONNECT)
+# the site and firmware.json, for firmware hubs
+tagline = "a MIDI sequencer: steps, chords, melodies, particles, chance and breakbeats"
+repo = "https://github.com/kimschultzdev/seq4all"
+licence = "GPL-3.0-or-later"
+credits = "Made by Kim Schultz (@kimschultz.jpg, kimschultz.com.br) on fm1-base."
+author = "Kim Schultz"
+description = "seq4all makes no sound: it plays your synths over MIDI (USB, Bluetooth, USB host). Seven modes: an 8-track step sequencer with performance tricks on the buttons, a physics particle sequencer, famous chord progressions to play live, melodies, chords with melodies, chance music and an Amen-break drummer for drum and bass and breakbeat. Names in plain feelings or in music theory, your choice."
+tags = ["sequencer", "midi", "chords", "generative"]
+screenshot = "docs/img/steps.png"

@@ -1,0 +1,6 @@
+build/
+dist/
+shots/
+*.o
+.DS_Store
+app/build/
