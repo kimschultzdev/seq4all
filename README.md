@@ -61,3 +61,18 @@ the firmware itself is built with [fm1-base](https://github.com/charlesvestal/fm
 Built on fm1-base (MPL-2.0) by Charles Vestal and contributors. The harmony follows the functional harmony of
 Carlos Almada, Ian Guest and Almir Chediak, among others (docs/RESEARCH.md). The break patterns are approximate
 transcriptions, credited to their drummers in the app.
+
+## The 4all family
+
+| Project | What it is |
+|--|--|
+| [decks4all](https://github.com/kimschultzdev/decks4all) | DJ app |
+| [daw4all](https://github.com/kimschultzdev/daw4all) | DAW, with the three engines below built in |
+| [seq4all](https://github.com/kimschultzdev/seq4all) | MIDI sequencer engine and app (GEN in daw4all) |
+| [wave4all](https://github.com/kimschultzdev/wave4all) | wavetable synth engine and app (WAVE in daw4all) |
+| [sample4all](https://github.com/kimschultzdev/sample4all) | sampler engine (drum kits and instruments in daw4all) |
+
+daw4all builds in a copy of this engine. A new version reaches daw4all users with the next
+daw4all release (`make sync` in daw4all copies it).
+
+Contributions: [CONTRIBUTING.md](CONTRIBUTING.md) · third-party code: [THIRD_PARTY.md](THIRD_PARTY.md)
