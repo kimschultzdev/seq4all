@@ -29,6 +29,7 @@ static const uint8_t DMAP[3][NDV] = {
 typedef struct {
     volatile uint8_t state;          /* 0 free, 1 waiting: main loop 0->1, tick 1->0 */
     uint8_t st, d1, d2, ports, part;
+    uint8_t src;                     /* host (daw4all): the engine that made it (out_src) */
     uint16_t inst;
     uint32_t at;
 } Ev;
@@ -36,7 +37,7 @@ static Ev ev[NEV];
 static uint16_t next_inst = 1;
 static int ev_hint;
 
-typedef struct { uint8_t ch, note, ports, part; uint16_t inst; } Snd;   /* a note that is sounding */
+typedef struct { uint8_t ch, note, ports, part; uint16_t inst; uint8_t src; } Snd;   /* a note that is sounding (+ the engine that played it) */
 #define NSND 128
 static Snd snd[NSND];
 static int nsnd;
@@ -47,7 +48,7 @@ static void push(uint32_t at, uint8_t st, uint8_t d1, uint8_t d2, uint8_t ports,
     for (int k = 0; k < NEV; k++) {
         int i = (ev_hint + k) & (NEV - 1);
         if (ev[i].state == 0) {
-            ev[i].at = at; ev[i].st = st; ev[i].d1 = d1; ev[i].d2 = d2; ev[i].ports = ports; ev[i].part = part; ev[i].inst = inst;
+            ev[i].at = at; ev[i].st = st; ev[i].d1 = d1; ev[i].d2 = d2; ev[i].ports = ports; ev[i].part = part; ev[i].inst = inst; ev[i].src = out_src;
             s4_barrier();                           /* the fields first, then the slot is the tick's */
             ev[i].state = 1;
             ev_hint = i + 1;
@@ -63,30 +64,42 @@ static int pool_free(void)
     return n;
 }
 
+/* host (daw4all): who the event being sent belongs to (read by daw4all's pf_midi) */
+int s4a_fire_part = -1, s4a_fire_src = -1;
+/* host (daw4all): a note-off for a sounding note goes to the engine and part that started it (two engines can
+ * play the same note on the same channel; the off used to follow whoever fired last and the note hung) */
+static void snd_off(const Snd *n)
+{
+    s4a_fire_part = n->part; s4a_fire_src = n->src;
+    pf_midi(n->ports, (uint8_t)(0x80 | n->ch), n->note, 0);
+}
 /* tick side: send one event */
 static void fire(Ev *e)
 {
+    s4a_fire_part = e->part; s4a_fire_src = e->src;
     uint8_t type = e->st & 0xF0, ch = e->st & 15;
     if (type == 0x80) {
         for (int i = 0; i < nsnd; i++)
-            if (snd[i].ch == ch && snd[i].note == e->d1) {
-                if (snd[i].inst == e->inst) {
-                    pf_midi(snd[i].ports, e->st, e->d1, 0);
-                    snd[i] = snd[--nsnd];
-                }
-                return;                              /* retriggered since: the newer note owns the off */
+            if (snd[i].inst == e->inst && snd[i].ch == ch && snd[i].note == e->d1) {
+                snd_off(&snd[i]);
+                snd[i] = snd[--nsnd];
+                return;
             }
+        for (int i = 0; i < nsnd; i++)
+            if (snd[i].ch == ch && snd[i].note == e->d1 && snd[i].src == e->src && snd[i].part == e->part)
+                return;                              /* retriggered since: the newer note owns the off */
         pf_midi(e->ports, e->st, e->d1, 0);          /* not in the list (it was full): send it anyway, an extra off is harmless */
         return;
     }
     if (type == 0x90) {
         for (int i = 0; i < nsnd; i++)
-            if (snd[i].ch == ch && snd[i].note == e->d1) {   /* the same note again: close the old one first */
-                pf_midi(snd[i].ports, (uint8_t)(0x80 | ch), e->d1, 0);
+            if (snd[i].ch == ch && snd[i].note == e->d1 && snd[i].src == e->src && snd[i].part == e->part) {   /* the same note again: close the old one first */
+                snd_off(&snd[i]);
                 snd[i] = snd[--nsnd];
                 break;
             }
-        if (nsnd < NSND) snd[nsnd++] = (Snd){ch, e->d1, e->ports, e->part, e->inst};
+        s4a_fire_part = e->part; s4a_fire_src = e->src;
+        if (nsnd < NSND) snd[nsnd++] = (Snd){ch, e->d1, e->ports, e->part, e->inst, e->src};
         if (e->part < NPARTS) act_ms[e->part] = pf_ms();
     }
     pf_midi(e->ports, e->st, e->d1, e->d2);
@@ -106,7 +119,7 @@ static void dispatch(uint32_t now)
 }
 static void flush_sounding(void)
 {
-    for (int i = 0; i < nsnd; i++) pf_midi(snd[i].ports, (uint8_t)(0x80 | snd[i].ch), snd[i].note, 0);
+    for (int i = 0; i < nsnd; i++) snd_off(&snd[i]);
     nsnd = 0;
 }
 static void clear_pool(void)
@@ -212,6 +225,10 @@ void clock_stop(void)
     app_transport(0);
 }
 void clock_toggle(void) { if (T.running) clock_stop(); else clock_start(); }
+
+/* host (daw4all): the host's playhead drives the pulses (sample-accurate, Link and loop aware) */
+void clock_follow_start(uint32_t p) { if (T.running) { T.running = 0; app_transport(0); } start_at(p); }
+void clock_follow(uint32_t p) { T.pulse = p; clock_service(); dispatch(p); }
 
 void clock_set_bpm10(int bpm10) { T.bpm10 = (uint16_t)CLAMP(bpm10, 400, 3000); }
 
