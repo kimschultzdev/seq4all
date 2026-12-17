@@ -43,7 +43,7 @@ build/seq4all.aarch64: $(LOCAL) $(CORE) $(HDR) Makefile
 	@mkdir -p build
 	@test -n "$(ZIG)" || (echo "needs zig: pip3 install ziglang"; exit 1)
 	@test -f "$(CROSS)/lib/libSDL2.so" || (echo "needs $(CROSS)/lib/libSDL2.so (decks4all/cross)"; exit 1)
-	ZIG_GLOBAL_CACHE_DIR=$(CURDIR)/build/zig-cache ZIG_LOCAL_CACHE_DIR=$(CURDIR)/build/zig-cache $(ZIG) cc -target aarch64-linux-gnu.2.29 -mcpu=cortex_a35 -std=gnu11 -O2 -DS4A_VIEW $(WARN) $(INC) \
+	ZIG_GLOBAL_CACHE_DIR="$(CURDIR)/build/zig-cache" ZIG_LOCAL_CACHE_DIR="$(CURDIR)/build/zig-cache" $(ZIG) cc -target aarch64-linux-gnu.2.29 -mcpu=cortex_a35 -std=gnu11 -O2 -DS4A_VIEW $(WARN) $(INC) \
 	  -I$(CROSS)/include -I$(CROSS)/include/SDL2 -D_REENTRANT -o $@ $(LOCAL_LINUX) $(CORE) \
 	  -L$(CROSS)/lib -lSDL2 -lm -lpthread -s
 
