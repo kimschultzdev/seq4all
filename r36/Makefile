@@ -20,7 +20,7 @@ endif
 LOCAL   := $(LOCAL_BASE) $(MIDI_HOST)
 LOCAL_LINUX := $(LOCAL_BASE) midi.c
 HDR     := r36.h $(wildcard $(ROOT)/src/core/*.h $(ROOT)/src/ui/*.h)
-CROSS   ?= $(ROOT)/../decks4all/cross
+CROSS   ?= cross
 SDCARD  ?= /Volumes/STORAGE/games-internal/roms/ports
 PY      ?= python3
 ZIG     ?= $(shell command -v zig 2>/dev/null || ($(PY) -c "import ziglang" 2>/dev/null && echo "$(PY) -m ziglang"))
@@ -42,7 +42,7 @@ host: build/seq4all.host
 build/seq4all.aarch64: $(LOCAL) $(CORE) $(HDR) Makefile
 	@mkdir -p build
 	@test -n "$(ZIG)" || (echo "needs zig: pip3 install ziglang"; exit 1)
-	@test -f "$(CROSS)/lib/libSDL2.so" || (echo "needs $(CROSS)/lib/libSDL2.so (decks4all/cross)"; exit 1)
+	@test -f "$(CROSS)/lib/libSDL2.so" || ln -sf libSDL2-2.0.so.0 "$(CROSS)/lib/libSDL2.so"
 	ZIG_GLOBAL_CACHE_DIR="$(CURDIR)/build/zig-cache" ZIG_LOCAL_CACHE_DIR="$(CURDIR)/build/zig-cache" $(ZIG) cc -target aarch64-linux-gnu.2.29 -mcpu=cortex_a35 -std=gnu11 -O2 -DS4A_VIEW $(WARN) $(INC) \
 	  -I$(CROSS)/include -I$(CROSS)/include/SDL2 -D_REENTRANT -o $@ $(LOCAL_LINUX) $(CORE) \
 	  -L$(CROSS)/lib -lSDL2 -lm -lpthread -s
