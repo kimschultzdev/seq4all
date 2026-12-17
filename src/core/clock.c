@@ -11,6 +11,8 @@
 
 Transport T = {1240, 50, 100, 0, 0, 0};
 uint8_t out_src;
+static int out_oct;
+void out_set_oct(int semis) { out_oct = semis; }
 void app_pulse(uint32_t p);          /* app.c: run the engines for pulse p */
 void app_transport(int running);     /* app.c: engines start / stop */
 
@@ -338,7 +340,7 @@ void out_note(int part, int note, int vel, uint32_t at, uint32_t len)
     cap_push(at, len, part, note, vel, 0);
     const PartCfg *pc = &S.part[part];
     if (pc->mute || !pc->ports) return;
-    int n = fold(note + pc->transpose, pc), v = shape_vel(vel, pc, 0);
+    int n = fold(note + pc->transpose + (part == PART_DRUMS ? 0 : out_oct), pc), v = shape_vel(vel, pc, 0);
     uint32_t l = len * pc->gate / 100;
     if (l < 2) l = 2;
     if (pool_free() < 4) return;
@@ -401,7 +403,7 @@ void out_live_on(int part, int note, int vel)
     if (pc->mute || !pc->ports) return;
     uint8_t keep = out_src;
     out_src = SRC_LIVE;
-    int n = fold(note + pc->transpose, pc), slot = -1, same = 0, oldest = 0;
+    int n = fold(note + pc->transpose + (part == PART_DRUMS ? 0 : out_oct), pc), slot = -1, same = 0, oldest = 0;
     for (int i = 0; i < COUNT(lv); i++) {
         if (lv[i].used && lv[i].part == part && lv[i].in == (uint8_t)note) { slot = i; same = 1; break; }
         if (!lv[i].used && slot < 0) slot = i;

@@ -1,0 +1,26 @@
+{
+  "version": 3,
+  "name": "seq4all.zip",
+  "items": [
+    "seq4all.sh",
+    "seq4all"
+  ],
+  "attr": {
+    "title": "seq4all",
+    "porter": [
+      "Kim Schultz"
+    ],
+    "desc": "A MIDI sequencer for handhelds: the seq4all engine (8x64 polymetric step sequencer, a particle physics box, functional harmony with 36 progressions, a melody composer and aleatoric loops) recompiled for the R36 Ultra with a new controller-first 720x720 interface. Eight tabs on L1/R1: PERFORM plays chords and scale notes from the engine's harmony on the face buttons and D-pad with both sticks shaping it, SONG is a form of intro/verse/chorus blocks with bar counts that starts and stops the engines in each section. SELECT+A turns a tab on/off, SELECT+LEFT/RIGHT changes its MIDI channel and SELECT+UP/DOWN changes its octave. Five themes (classic, light, old-synth, purple/green mecha and girly) repaint the whole UI, and SETTINGS maps the buttons, tabs and USB MIDI in and out. Plays your synths and drum machines: no sound of its own. Kim Schultz - @kimschultz.jpg - kimschultz.com.br",
+    "genres": [
+      "music"
+    ],
+    "rtr": true,
+    "exp": true,
+    "runtime": null,
+    "reqs": [],
+    "arch": [
+      "aarch64"
+    ],
+    "inst": "Launch from Ports. L1/R1 change tab, START plays/stops, SELECT is panic; quit from SETTINGS > QUIT. SONG: A skips to a block, X changes its section, left/right its bars, Y adds, L3 deletes. SELECT+A turns a tab on/off; SELECT+left/right changes its MIDI channel; SELECT+up/down changes its octave. SETTINGS > THEME has five palettes. Plug a USB MIDI keyboard or synth in the OTG port, or use the R36 as a USB MIDI device to a computer (load the f_midi gadget first)."
+  }
+}

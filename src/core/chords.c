@@ -671,3 +671,46 @@ static void song_load(const uint8_t *b, int n) { if (n == (int)sizeof SG) memcpy
 
 Engine E_SONG = {"SONG", "HARMONY+MELODY", SRC_CHORDS, 0, ST, {{0}}, 0, song_start, song_stop, song_pulse, 0, song_input,
                  song_knobs, song_draw, song_trick, 0, song_help, song_save, song_load, song_leds};
+
+#ifdef S4A_VIEW
+#include "s4a_view.h"
+static void fill_chord(S4AMoodsView *v)
+{
+    v->has_chord = 0;
+    if (!H.has_chord && ci < 0) return;
+    v->has_chord = 1;
+    v->root = (uint8_t)((cur.root + 120) % 12);
+    v->q = (uint8_t)cur.q;
+    v->bass = (uint8_t)(cur.bass < 0 ? 255 : (cur.bass + 120) % 12);
+    v->fn = cur.fn;
+    s4_strncpy(v->roman, cur.roman, sizeof v->roman - 1);
+    v->roman[sizeof v->roman - 1] = 0;
+    chord_symbol(cur.root, cur.q, cur.bass, H.key, v->symbol);
+    v->ntones = H.ntones;
+    for (int i = 0; i < H.ntones && i < 8; i++) v->tones[i] = H.tones[i];
+}
+void moods_view(S4AMoodsView *v)
+{
+    memset(v, 0, sizeof *v);
+    fill_chord(v);
+    v->ci = (int8_t)ci;
+    v->prog = MC.prog;
+    v->nprog = (uint8_t)PROGS[MC.prog].n;
+    for (int i = 0; i < PROGS[MC.prog].n && i < 16; i++) {
+        v->step_root[i] = PROGS[MC.prog].c[i].root;
+        v->step_q[i] = PROGS[MC.prog].c[i].q;
+        v->step_beats[i] = PROGS[MC.prog].c[i].beats;
+    }
+    v->running = E_MOODS.running;
+}
+void song_view(S4ASongView *v)
+{
+    memset(v, 0, sizeof *v);
+    const SongStyle *s = &STY[SG.style % NSTY];
+    s4_strncpy(v->name, s->name, sizeof v->name - 1);
+    v->style = SG.style; v->sec = SG.sec; v->parts = SG.parts; v->build_bars = SG.build_bars; v->dens = SG.dens;
+    v->running = E_SONG.running;
+    v->build = SG.sec == SEC_BUILD && T.running ? (uint16_t)(build_boost(clock_now()) * 10) : SG.sec == SEC_DROP ? 1000 : 0;
+    s4_strncpy(v->prog, PROGS[MC.prog].normal, sizeof v->prog - 1);
+}
+#endif

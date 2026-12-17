@@ -1,0 +1,635 @@
+SEQ4ALL 0.11 ON THE R36 ULTRA
+BUTTON TUTORIAL - every map, and how to turn tabs on and off
+
+Kim Schultz - @kimschultz.jpg - kimschultz.com.br
+GPL-3.0-or-later. Bug reports: Instagram @kimschultz.jpg.
+
+This is a plain-text version of the controls. The same file is in
+ports/seq4all/BUTTONS.txt on the card, beside CONTROLS.md.
+
+====================================================================
+1. THE CONTROLS ON THE DEVICE
+====================================================================
+
+  A B X Y ............ face buttons (on this R36: A = east, B = south,
+                       X = north, Y = west)
+  D-pad .............. up / down / left / right
+  L1 / R1 ............ the two shoulder buttons
+  L2 / R2 ............ the two triggers
+  L3 / R3 ............ pressing the left / right analog stick in
+  left stick ......... the left analog stick (X = left/right, Y = up/down)
+  right stick ........ the right analog stick (X = left/right, Y = up/down)
+  START .............. the start/menu button
+  SELECT ............. the select/back button
+
+Two words used below:
+  TAP   press and let go quickly
+  HOLD  keep it down while you press something else
+
+====================================================================
+2. THE FOUR GLOBAL RULES (every tab)
+====================================================================
+
+  L1 / R1     previous / next tab. Wraps around; off tabs are still in
+              the rail so you can reach them to turn them back on.
+  START       play / stop (the transport).
+  SELECT      TAP alone = PANIC (all notes off).
+              HOLD + A = turn the current tab ON or OFF.
+              HOLD + LEFT/RIGHT = change the current tab's MIDI channel.
+              HOLD + UP/DOWN = change the current tab's octave.
+              HOLD + anything else = no panic; that button does its normal job.
+  B           back to the previous tab on every tab EXCEPT PERFORM,
+              where B is pad II (it does not leave the tab).
+
+SELECT is a shift key:
+  - The panic happens when you LET GO of SELECT, and only if you did not
+    use it with another button while it was held.
+  - While you hold SELECT the bottom line of the screen changes to the
+    shortcut reminder, so you can learn it on the device.
+  - SELECT + A on SETTINGS says "always on": SETTINGS can never be off.
+  - SELECT + A on SONG switches the whole song form off/on (see section 5).
+
+====================================================================
+3. TURNING TABS ON AND OFF (the quick answer)
+====================================================================
+
+There are two ways. Both do exactly the same thing.
+
+  FAST WAY, ON THE TAB YOU ARE LOOKING AT
+    HOLD SELECT, TAP A.
+      Off: the tab's engine stops, the tab label goes dim, the page shows
+           a "TAB OFF" card. PERFORM's pads are muted when PERFORM is off.
+      On:  the engine can run again. If the transport is already running,
+           it starts at the next launch point (or at once on a background
+           right-hand tab turned on from the TABS page).
+    The setting is saved in ports/seq4all/data/port.conf, so it survives
+    a reboot.
+
+  MENU WAY, FROM SETTINGS
+    SETTINGS > TABS: ON/OFF & CH
+      UP / DOWN      choose a tab
+      A              turn that tab on/off
+      LEFT / RIGHT   change that tab's MIDI channel
+      B              back to the SETTINGS menu
+
+WHAT AN OFF TAB DOES AND DOES NOT DO
+  - It stays in the L1/R1 rail, dimmed. It is never deleted.
+  - Its engine is stopped; it will not be started by switching to it.
+  - Its page is still drawn (behind a TAB OFF card), but its buttons and
+    sticks do nothing. L1/R1, START, SELECT+A and SELECT+LEFT/RIGHT still
+    work, so you can always turn it back on.
+  - If the SONG form is running and a right-hand tab is off, the form
+    cannot start that tab.
+  - If you turn a right-hand tab off while it is playing, it is stopped
+    immediately.
+  - If you turn a right-hand tab on while the transport is running, it is
+    allowed to start (at the next launch point if launch quantise is on);
+    at the next song block the form may stop it again if that section does
+    not use it.
+  - PERFORM off = the eight pads are muted. The page and the form still
+    work, and SELECT+A turns it back on.
+  - SETTINGS is always on.
+  - SONG is the form master. Turning SONG off does not hide the other tabs;
+    it stops the engines the form had started and lets you use the right-
+    hand tabs by hand. Turn SONG on again to let the form take over.
+
+TURNING A TAB BACK ON WHEN YOU ARE LOST
+  - Press L1/R1 until you reach the dim tab, then HOLD SELECT and TAP A.
+  - Or go to SETTINGS > TABS: ON/OFF & CH, pick the tab, press A.
+  - Or, if it is the SONG master, turn SONG on there.
+
+====================================================================
+4. CHANGING A TAB'S MIDI CHANNEL (the quick answer)
+====================================================================
+
+  HOLD SELECT and TAP LEFT or RIGHT.
+    The footer shows the new channel ("CH 3"), and a toast names the tab.
+    Channels wrap 1..16.
+  Or: SETTINGS > TABS: ON/OFF & CH, choose the tab, LEFT/RIGHT.
+  Or: SETTINGS > PARTS & CHANNELS for any of the eight parts (channel and
+      mute).
+
+The channel belongs to the tab's main part:
+  PERFORM  -> LEAD
+  TUNES    -> LEAD
+  MOODS    -> CHORDS
+  PARTICLES-> BUBBLES
+  DICE     -> DICE
+  SONG     -> MASTER (no channel of its own)
+  STEPS    -> MULTI (one channel per track; use PARTS & CHANNELS)
+  SETTINGS -> none
+
+So changing PERFORM's channel also changes TUNES (they share LEAD), and
+changing MOODS also changes the CHORDS part. This is expected: they are the
+same MIDI part. The footer shows MASTER on SONG and MULTI on STEPS.
+
+====================================================================
+4b. OCTAVE, PER TAB (the easy global mapping)
+====================================================================
+
+  HOLD SELECT and press UP or DOWN.
+    UP   = one octave up for the tab you are on
+    DOWN = one octave down for the tab you are on
+    Range -3 .. +3. Each tab has its own value, saved in port.conf.
+    The footer shows "OCT +1" when the current tab is shifted.
+    SETTINGS has no octave (the toast says so).
+
+  What it transposes:
+    - every note the engines on that tab generate;
+    - the live PERFORM pads when you are on PERFORM.
+    It does not transpose drums, and it does not change other tabs,
+    even when they share a MIDI part (PERFORM and TUNES still share LEAD;
+    each keeps its own octave). The PERFORM stick OCTAVE is the base
+    octave; SELECT+UP/DOWN is the per-tab offset on top of it.
+
+====================================================================
+5. THE SONG TAB - the arrangement that drives the right-hand tabs
+====================================================================
+
+SONG is the second tab. It has no sound of its own: it is the form. Its
+blocks decide which of the five tabs to its right play in each section.
+
+A block is:
+  - a section type: INTRO, VERSE, CHORUS, BUILD, DROP, BREAKDOWN, BRIDGE,
+    OUTRO
+  - a length in bars: 1 to 32
+
+Default form:
+  1 INTRO   2 bars   (bar 1-2)
+  2 VERSE   4 bars   (bar 3-6)
+  3 CHORUS  4 bars   (bar 7-10)
+  4 OUTRO   2 bars   (bar 11-12)
+
+What a section starts:
+
+  INTRO      PARTICLES, TUNES                     energy  55
+  VERSE      STEPS, PARTICLES, MOODS, TUNES       energy  85
+  CHORUS     STEPS, MOODS, TUNES, DICE            energy 110
+  BUILD      STEPS, PARTICLES, MOODS, TUNES       energy 100
+  DROP       STEPS, PARTICLES, MOODS, TUNES, DICE energy 150
+  BREAKDOWN  PARTICLES, MOODS                     energy  50
+  BRIDGE     PARTICLES, TUNES, DICE               energy  75
+  OUTRO      PARTICLES, TUNES                     energy  60
+
+"Energy" scales the velocity of the engines' notes while that block is
+playing. (The live PERFORM pads keep the velocity they are set to.) When a
+block starts, the engines in its list are started and the other right-hand
+engines are stopped.
+
+SONG BUTTON MAP
+  UP / DOWN        choose a block
+  A                SKIP to the selected block. If the transport is stopped,
+                   this also starts it.
+  X                change the selected block's section type
+  LEFT / RIGHT     selected block's length in bars (- / +)
+  L2 / R2          move the selected block earlier / later
+  Y                add a block after the selected one (max 16)
+  L3               delete the selected block (at least one stays)
+  R3               loop the whole form ON/OFF
+  left stick X     selected block's bars
+  left stick Y     selected block's section type
+  right stick X    selected block's energy
+  right stick Y    scroll the block selection
+  B                previous tab (not a form action)
+  START            play / stop
+  SELECT           panic / SELECT+A turns the SONG master on/off
+
+THE FORM AT PLAY
+  - It is active while the SONG tab is ON.
+  - Starting the transport applies the current block immediately.
+  - Each block advances after its bar count. The block's bar range and the
+    live bar are on screen; the header on every tab shows
+    "SONG - CHORUS - BAR 8/12".
+  - The tab rail shows a small dot above every engine that is running.
+  - At the end: loop ON -> back to the first block; loop OFF -> the
+    transport stops and the form returns to the first block.
+  - Skipping (A) resets the current block's bar count to bar 1 and applies
+    its section at once.
+  - While a block is playing you can still turn a right-hand tab on/off.
+    That is a manual override: the next block applies the form again.
+  - To ignore the form entirely, turn SONG off (SELECT+A on SONG, or
+    SETTINGS > TABS). The right-hand tabs then behave as independent
+    instruments.
+
+====================================================================
+6. THE TABS, ONE BY ONE
+====================================================================
+
+--------------------------------------------------------------------
+6.1 PERFORM (first tab) - the gamepad instrument
+--------------------------------------------------------------------
+Only PERFORM takes the face buttons and D-pad for notes.
+
+  A / B / X / Y          pads I, II, III, IV
+  D-pad UP               pad V
+  D-pad LEFT             pad VI
+  D-pad RIGHT            pad VII
+  D-pad DOWN             pad VIII
+  L2 (HOLD)              the pads play chords; the engine voices them
+  R2 (HOLD)              the pads play bass roots
+  L3                     latch: pads stay until pressed again
+  R3                     panic (all notes off)
+  left stick X           KEY (A ... G#)
+  left stick Y           OCTAVE
+  right stick X          chord COLOUR: TRIAD -> 7TH -> 9TH -> LUSH
+  right stick Y          VELOCITY
+  both sticks while L2   send MIDI CC 1 / 74 / 71 / 11 instead of turning
+  or R2 is held          the key/octave/colour/velocity knobs
+  B                      pad II (it does NOT go back on this tab)
+  START                  play / stop
+  SELECT                 panic; SELECT+A mutes/unmutes PERFORM;
+                         SELECT+LEFT/RIGHT changes the LEAD channel
+
+The four cards under the pads always show what the sticks are doing.
+Latch and panic are live: latched notes survive until you press the pad
+again, press L3, or panic.
+
+--------------------------------------------------------------------
+6.2 STEPS (third tab) - the 8-track step sequencer
+--------------------------------------------------------------------
+  UP / DOWN              choose the track (1..8)
+  LEFT / RIGHT           move the step cursor (one of the 16 on this page)
+  A                      toggle the step under the cursor.
+                         HOLD A and turn the sticks to edit that step.
+  X                      change the knob page (track / step parameters)
+  L2 / R2                previous / next page of 16 steps
+  L3                     mute the selected track
+  R3                     solo the selected track
+  Y                      TRICKS overlay
+  sticks                 K1..K4: the knobs shown at the bottom
+  B                      previous tab
+  START                  play / stop
+  SELECT                 panic; SELECT+A turns STEPS on/off;
+                         SELECT+LEFT/RIGHT says MULTI (STEPS has one
+                         channel per track; use PARTS & CHANNELS)
+
+The eight rows are tracks. Each track has its own length, rate and
+direction, so the playheads do not line up. The step under the playhead
+is outlined in white. A track's mute is shown by the M marker and a dim
+row; solo by S.
+
+--------------------------------------------------------------------
+6.3 PARTICLES (fourth tab) - the physics box
+--------------------------------------------------------------------
+  LEFT / RIGHT           move the drop position cursor
+  UP / DOWN              change the particle type
+  A                      drop a particle at the cursor
+  X                      clear the box
+  L2 / R2                BOUNCE down / up
+  L3                     range (octaves) down
+  R3                     next world
+  Y                      TRICKS overlay
+  left stick X           wind (push the particles left/right)
+  left stick Y           gravity
+  right stick X          count (how many particles)
+  right stick Y          energy
+  B                      previous tab
+  START                  play / stop
+  SELECT                 panic; SELECT+A turns PARTICLES on/off;
+                         SELECT+LEFT/RIGHT changes the BUBBLES channel
+
+Every wall, floor and peg hit plays a note: the x position is the pitch in
+your scale, the impact speed is the velocity. The floor is drawn as a
+keyboard. The knob cards show COUNT, GRAVITY, BOUNCE and ENERGY; the
+controls above cover all four.
+
+--------------------------------------------------------------------
+6.4 MOODS (fifth tab) - the harmony progressions
+--------------------------------------------------------------------
+  LEFT / RIGHT           choose the previous / next chord in the progression
+  UP / DOWN              move the selection by a row (3 chords)
+  A                      play the selected progression chord
+                         (the first 8 chords are playable; later slots are
+                         played automatically by the progression)
+  X                      start / stop the MOODS engine
+  L2 / R2                progression length down / up
+  Y                      TRICKS overlay
+  sticks                 K1..K4: SONG, COLOUR, RHYTHM, HEIGHT
+  B                      previous tab
+  START                  play / stop
+  SELECT                 panic; SELECT+A turns MOODS on/off;
+                         SELECT+LEFT/RIGHT changes the CHORDS channel
+
+The big card shows the chord playing now, its roman numeral, its function
+and its voiced notes. The amber card is the chord the engine is on; the
+white outline is the one you selected.
+
+--------------------------------------------------------------------
+6.5 TUNES (sixth tab) - the melody composer
+--------------------------------------------------------------------
+  A                      NEW IDEA: compose a new phrase
+  LEFT / RIGHT           style down / up
+  L2 / R2                style down / up (same thing)
+  UP / DOWN              phrase down / up
+  X                      start / stop the TUNES engine
+  Y                      TRICKS overlay
+  sticks                 K1..K4: NOTES, HEIGHT, JUMPS, REPEAT
+  B                      previous tab
+  START                  play / stop
+  SELECT                 panic; SELECT+A turns TUNES on/off;
+                         SELECT+LEFT/RIGHT changes the LEAD channel
+
+The piano roll shows the current phrase and the playhead. The phrase
+follows the harmony when MOODS (or the form) is running; otherwise it uses
+your scale.
+
+--------------------------------------------------------------------
+6.6 DICE (seventh tab) - aleatoric loops
+--------------------------------------------------------------------
+  A                      start / stop the DICE engine
+  LEFT / RIGHT           algorithm down / up
+  L2 / R2                algorithm down / up (same thing)
+  UP / DOWN              rate down / up
+  X                      REROLL: make a new loop (one-shot)
+  L3                     FREEZE on/off (holds the current loop)
+  Y                      TRICKS overlay
+  sticks                 K1..K4: KEEP, NOTES, WIDTH, LOOP
+  B                      previous tab
+  START                  play / stop
+  SELECT                 panic; SELECT+A turns DICE on/off;
+                         SELECT+LEFT/RIGHT changes the DICE channel
+
+The bars are the loop; the white outline is the step playing now.
+
+--------------------------------------------------------------------
+6.7 SETTINGS (eighth, last tab)
+--------------------------------------------------------------------
+  UP / DOWN              move through the rows
+  LEFT / RIGHT           change the value on the row
+  A                      do it / enter a page / toggle
+  B                      back to the SETTINGS menu; at the menu, previous tab
+  X                      secondary: load a project, delete a MIDI mapping
+  L1 / R1                previous / next tab
+  START                  play / stop
+  SELECT                 panic
+  sticks                 left/right change the highlighted value,
+                         up/down move the row
+
+SETTINGS menu:
+  MIDI OUT              device, clock out, transport out, thru, clock in,
+                        launch quantise, the four stick CCs
+  MIDI IN & LEARN       device, on/off, channel filter, learn, mapping list
+  BUTTONS               remap the twelve PERFORM buttons
+  TABS: ON/OFF & CH     turn any tab on/off and change its MIDI channel
+  THEME                 CLASSIC / CLASSIC LIGHT / OLDSCHOOL / MECHA / GIRLY
+  PERFORMANCE           key, scale, octave, colour, velocity, latch,
+                        tempo, swing, energy, launch quantise, words, panic
+  PARTS & CHANNELS      the eight MIDI parts: channel and mute
+  PROJECTS              eight save slots: A save, X load
+  ABOUT                 version, pad, MIDI device
+  QUIT                  A quits to Ports/EmulationStation
+
+Details:
+
+  MIDI OUT
+    DEVICE              AUTO / NONE / a raw USB MIDI port
+    CLOCK OUT           OFF / WHILE PLAYING / ALWAYS
+    TRANSPORT OUT       ON/OFF (MIDI start/stop)
+    MIDI THRU           ON/OFF (MIDI in -> out)
+    CLOCK IN            INTERNAL / AUTO / USB / BLUETOOTH / TRS
+    LAUNCH QUANTISE     NOW / BEAT / BAR / 2 BARS / 4 BARS
+    LEFT STICK X CC     CC number the left stick sends in chord/bass mode
+    LEFT STICK Y CC     (0 = OFF; left/right cycles 0..127)
+    RIGHT STICK X CC
+    RIGHT STICK Y CC
+
+  MIDI IN & LEARN
+    DEVICE              AUTO / NONE / a raw USB MIDI port
+    MIDI IN             ON/OFF
+    CHANNEL             ALL or 1..16
+    LEARN A NEW ONE     A, then play a note or move a CC
+    one row per mapping NOTE/CC number -> action
+                        LEFT/RIGHT changes the action
+                        A relearns this row
+                        X deletes it
+
+  BUTTONS
+    Twelve rows, one per remappable button:
+      A, B, X, Y, UP, DOWN, LEFT, RIGHT, L2, R2, L3, R3
+    LEFT / RIGHT cycles the action:
+      NOTHING, PAD 1..PAD 8, CHORD (HOLD), BASS (HOLD), LATCH, PANIC,
+      PLAY/STOP, OCTAVE -, OCTAVE +, NEXT TAB, PREV TAB
+    The last row, RESET THE MAP, puts the defaults back (A).
+    L1/R1/START/SELECT are fixed and are not in this list.
+    The button map only applies on PERFORM; the menus always use the
+    standard navigation.
+
+  TABS: ON/OFF & CH
+    UP/DOWN selects one of the eight tabs.
+    A turns it on/off.
+    LEFT/RIGHT changes its MIDI channel (MASTER on SONG, MULTI on STEPS,
+    ALWAYS on SETTINGS).
+    SELECT+A also works on the tab you are on.
+
+  THEME
+    UP/DOWN listens to the five palettes:
+      CLASSIC        the dark console with the per-tab colours
+      CLASSIC LIGHT  the same, on warm paper
+      OLDSCHOOL      warm wood/cream/orange, old synth panel
+      MECHA          purple and neon green
+      GIRLY          soft pink, lavender and cream
+    A applies and saves the highlighted one; LEFT/RIGHT also applies.
+    The whole UI repaints at once.
+
+  PERFORMANCE
+    KEY, SCALE, OCTAVE, CHORD COLOUR, VELOCITY, LATCH, TEMPO, SWING,
+    ENERGY, LAUNCH QUANTISE, WORDS (NORMAL / MUSIC NERD), PANIC.
+    A on PANIC is a panic; left/right on that row also panics.
+
+  PARTS & CHANNELS
+    LEAD, BASS, CHORDS, BUBBLES, DICE, AUX A, AUX B, DRUMS.
+    LEFT/RIGHT = channel 1..16.
+    A = mute/unmute that part.
+
+  PROJECTS
+    Eight slots. A saves; X loads. The app also autosaves the current
+    patterns and engines when you quit.
+
+  QUIT
+    A leaves seq4all and returns to Ports/EmulationStation.
+
+====================================================================
+7. THE TRICKS OVERLAY (Y on the engine tabs)
+====================================================================
+
+Press Y on STEPS, PARTICLES, MOODS, TUNES or DICE to open the engine's
+eight tricks. (On SONG, Y adds a block; on PERFORM, Y is pad IV; SETTINGS
+has no tricks.)
+
+  UP / DOWN        choose a trick
+  A                turn it ON/OFF (one-shot tricks show GO and fire once)
+  LEFT / RIGHT     choose which of the trick's four shape parameters
+  sticks           turn the chosen parameter
+  B                close the overlay
+
+While the overlay is open the bottom line explains these controls.
+A trick stays on until you turn it off, or until you change engine and
+come back; the engine keeps playing across tabs, and the trick stays with
+the engine, not with the page.
+
+====================================================================
+8. THE BUTTON MAP PAGE - the twelve PERFORM buttons
+====================================================================
+
+Defaults (SETTINGS > BUTTONS):
+
+  BUTTON   ACTION          WHAT IT DOES ON PERFORM
+  A        PAD 1           pad I
+  B        PAD 2           pad II
+  X        PAD 3           pad III
+  Y        PAD 4           pad IV
+  UP       PAD 5           pad V
+  LEFT     PAD 6           pad VI
+  RIGHT    PAD 7           pad VII
+  DOWN     PAD 8           pad VIII
+  L2       CHORD (HOLD)    while held, pads play voiced chords
+  R2       BASS (HOLD)     while held, pads play bass roots
+  L3       LATCH           toggle latch
+  R3       PANIC           all notes off
+
+This map is independent per button: you can put PAD 3 on L3, LATCH on Y,
+NEXT TAB on B, and so on. It never changes the menu navigation on the other
+tabs, and it never changes L1/R1/START/SELECT.
+
+====================================================================
+9. MIDI IN MAPPING
+====================================================================
+
+SETTINGS > MIDI IN & LEARN > LEARN A NEW ONE:
+  1. Press A. The row says LISTENING.
+  2. Play a note or move a CC on the USB MIDI controller.
+  3. The mapping is added as PAD 1. Choose the row and use LEFT/RIGHT to
+     pick the action (same list as the button map: pads, chord/bass hold,
+     latch, panic, play/stop, octave, next/previous tab).
+     Pads, chord/bass, latch and octave are PERFORM-only actions; panic,
+     play/stop and next/previous tab work from any tab.
+  X deletes a mapping; A relearns the row.
+
+Default MIDI notes 36..43 map to pads 1..8 on any channel. The CHANNEL row
+can filter to one MIDI channel. CC mappings act like a gate: value 64 or
+more is "press", below 64 is "release".
+
+Unmapped MIDI goes through to the engine (clock, start/stop) and, with MIDI
+THRU on, back out.
+
+====================================================================
+10. QUICK REFERENCE - one line per tab
+====================================================================
+
+  PERFORM   A B X Y + D-pad = 8 pads; L2 chord, R2 bass, L3 latch,
+            R3 panic; sticks = key/octave/colour/velocity
+  SONG      up/down block, A skip, X type, <-/-> bars, L2/R2 move,
+            Y add, L3 delete, R3 loop, sticks edit
+  STEPS     up/down track, <-/-> step, A toggle, X knob page, L2/R2 page,
+            L3 mute, R3 solo, Y tricks, sticks K1-K4
+  PARTICLES left/right position, up/down type, A drop, X clear, L2/R2
+            bounce, L3 range, R3 world, left stick wind/gravity,
+            right stick count/energy
+  MOODS     <-/-> chord, up/down row, A play, X engine, L2/R2 length,
+            Y tricks, sticks K1-K4
+  TUNES     A new idea, <-/-> or L2/R2 style, up/down phrase, X engine,
+            Y tricks, sticks K1-K4
+  DICE      A engine, <-/-> or L2/R2 algorithm, up/down rate, X reroll,
+            L3 freeze, Y tricks, sticks K1-K4
+  SETTINGS  up/down row, <-/-> value, A do, B back, X secondary
+
+  GLOBAL    L1/R1 tabs, START play/stop, SELECT tap panic,
+            SELECT+A tab on/off, SELECT+<-/-> tab MIDI channel,
+            SELECT+UP/DOWN octave for the current tab, B back (except PERFORM)
+
+====================================================================
+11. TROUBLESHOOTING
+====================================================================
+
+"I press A on a tab and nothing happens."
+  - Is the tab OFF? The dim label and the TAB OFF card say so.
+    Hold SELECT and tap A, or SETTINGS > TABS.
+  - Is it an engine tab with its own start/stop? STEPS follows the
+    transport; DICE A starts/stops DICE; MOODS/TUNES X starts/stops.
+    START is the main transport.
+
+"A right-hand tab keeps stopping by itself."
+  - The SONG form is deciding. It starts only the tabs its current block
+    uses. Look at the header (SONG - section - bar) and the running dots.
+    Turn SONG off (SELECT+A on SONG) to use the tabs manually, or change
+    the block's section type in SONG.
+
+"I turned SONG off and now the right tabs do nothing."
+  - They are independent again but still need START and their own engine
+    on/off. Turn a tab on with SELECT+A if necessary.
+
+"The wrong MIDI channel is used."
+  - The footer shows the channel of the tab you are on. SELECT+LEFT/RIGHT
+    changes it. SONG is MASTER (no channel), STEPS is MULTI (per track).
+    The shared parts are: PERFORM/TUNES = LEAD, MOODS = CHORDS.
+
+"The octave is wrong / one tab is higher than the others."
+  - SELECT+UP/DOWN changes only the tab you are on. The footer shows
+    OCT +n. Set it back to 0 with the opposite direction. It is saved.
+  - The PERFORM stick OCTAVE is a separate base octave for PERFORM.
+
+"No sound."
+  - Is START playing? Is the tab ON? Is the SONG block using it?
+  - SETTINGS > MIDI OUT > DEVICE: is a USB MIDI port selected?
+  - SETTINGS > PARTS & CHANNELS: is the part muted, and is its channel
+    right? Is the synth listening on that channel?
+  - On the R36, USB MIDI device mode needs the USB MIDI ON script first.
+
+"A and B are swapped on my device."
+  - The launcher reads the firmware's button map when it exists. If your
+    firmware does not provide it, copy pad.conf.example to pad.conf in
+    ports/seq4all/ and set S4A_PAD=native (raw map) or S4A_PAD=gc (SDL
+    controller). The axis inversion and raw button numbers are in the
+    same file.
+
+"How do I quit?"
+  - SETTINGS > QUIT. (SELECT is panic, not quit.)
+
+"Where are my settings and patterns?"
+  - ports/seq4all/data/port.conf  (buttons, MIDI map, tabs, song form)
+    ports/seq4all/data/obj*.bin    (engine settings)
+    ports/seq4all/data/autosave.bin (patterns on quit)
+    ports/seq4all/log.txt          (the last run)
+  - Delete port.conf for the default map. It is safe: your engine
+    settings and projects are in obj*.bin.
+
+====================================================================
+12. ON THE MAC (seq4all 0.11 for Apple Silicon)
+====================================================================
+
+  The Mac build has the same UI, plus mouse and keyboard:
+
+  KEYBOARD
+    Arrows = D-pad; A/B/X/Y = face buttons; Q/W = L1/R1; 1/2 = L2/R2;
+    3/4 = L3/R3; Return/Space = START; Backspace = SELECT; Esc = quit.
+    I/K left stick up/down, J/L left stick left/right,
+    T/G right stick up/down, F/H right stick left/right.
+
+  MOUSE
+    - Click the tab rail to change tab.
+    - Click a menu row once to select it, twice (double-click, 450 ms) to
+      activate it.
+    - Click a PERFORM pad to play it.
+    - Click a STEPS cell to toggle it.
+    - Click a SONG block once to select, twice to skip there.
+    - Click the PARTICLES box to drop a particle at that column.
+    - Click a MOODS card once to select, twice to play.
+    Mouse, pad and keyboard work together.
+
+  CONTROLLERS
+    Pair the pad in System Settings > Bluetooth, or plug it in. SDL opens
+    it and hot-plugs it; use the printed labels on your pad.
+
+  MIDI
+    CoreMIDI. SETTINGS > MIDI OUT / MIDI IN list the destinations and
+    sources. For a virtual port, enable the IAC Driver in Audio MIDI Setup
+    and select it. The app makes no sound itself.
+
+  DATA
+    ~/Library/Application Support/seq4all/
+
+  Full Mac notes: MACOS.txt next to the app.
+
+====================================================================
+END
+====================================================================

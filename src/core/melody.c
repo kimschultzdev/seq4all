@@ -328,3 +328,25 @@ static void t_load(const uint8_t *b, int n) { if (n == (int)sizeof TC) { memcpy(
 
 Engine E_TUNES = {"TUNES", "MELODY", SRC_MELODY, 0, TT, {{0}}, 0, t_start, t_stop, t_pulse, 0, t_input, t_knobs, t_draw,
                   t_trick, 0, t_help, t_save, t_load, 0};
+
+#ifdef S4A_VIEW
+#include "s4a_view.h"
+void tunes_view(S4ATunesView *v)
+{
+    memset(v, 0, sizeof *v);
+    for (int i = 0; i < nphr && i < 128; i++) {
+        v->phr[i].at = (int16_t)phr[i].t;
+        v->phr[i].len = (int16_t)phr[i].len;
+        v->phr[i].deg = phr[i].deg;
+        v->phr[i].vel = phr[i].vel;
+        v->phr[i].flags = phr[i].flags;
+    }
+    v->n = nphr;
+    v->style = TC.style; v->density = TC.density; v->leaps = TC.leaps; v->repeat = TC.repeat; v->phrase = TC.phrase;
+    v->reg = TC.reg;
+    v->running = E_TUNES.running;
+    v->cur_note = (int8_t)cur_note;
+    v->len = (uint16_t)MIN(ph_len, 65535);
+    v->play = (uint16_t)MIN(T.running && ph_len > 0 ? clock_now() - ph_start : 0, 65535);
+}
+#endif

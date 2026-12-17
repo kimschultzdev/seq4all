@@ -6,6 +6,20 @@ over MIDI (USB, Bluetooth, and USB host for a synth plugged into the FM-1). Cute
 By **Kim Schultz** · [@kimschultz.jpg](https://instagram.com/kimschultz.jpg) · [kimschultz.com.br](https://kimschultz.com.br)
 Licence: GPL-3.0-or-later. Bug reports: Instagram **@kimschultz.jpg**.
 
+## On the R36 Ultra (and other PortMaster handhelds)
+
+The same engine now runs as a native Linux program with a new 720x720 controller-first interface: eight tabs on
+L1/R1, the gamepad as an instrument on PERFORM, a song form on SONG that decides which engines play in each
+section, a menu everywhere else, and USB MIDI in and out with a learnt map. It is a recompile, not an emulator:
+`r36/`. SELECT+A turns a tab on/off, SELECT+LEFT/RIGHT changes its channel, SELECT+UP/DOWN changes that tab's
+octave, and SETTINGS > THEME has five palettes. The same tree builds a native Apple Silicon macOS app with
+CoreMIDI, mouse clicks, keyboard and paired controllers. Build the R36 with `make -C r36 aarch64` / `make -C r36
+port`, and the Mac app with `make -C r36 macapp`.
+
+![seq4all on the R36](r36/docs/img/perform.png)
+
+![five themes](r36/docs/img/themes.png)
+
 ![STEPS](docs/img/steps.png) ![MOODS in music nerd words](docs/img/moods-nerd.png) ![DRUMMER](docs/img/drummer.png)
 
 ## Two ways of naming things

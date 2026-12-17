@@ -1,0 +1,77 @@
+SEQ4ALL 0.11 FOR macOS (Apple Silicon)
+======================================
+
+WHAT THIS IS
+  The same seq4all engine and the same 720x720 UI as the R36, built natively for Apple Silicon Macs. It is a
+  controller-first MIDI sequencer: it makes no sound itself. It sends MIDI to your synths, DAW or soft synths
+  through CoreMIDI, and it can receive notes/CC from a controller.
+
+  Requirements: macOS 11 or newer, Apple Silicon (arm64). The app is ad-hoc signed; if macOS says it cannot be
+  opened, right-click the app and choose Open once.
+
+INSTALL
+  1. Unzip seq4all-macos-arm64.zip.
+  2. Put seq4all.app in Applications (or run it from the folder).
+  3. Right-click > Open the first time if Gatekeeper asks.
+  4. Your settings and songs live in:
+       ~/Library/Application Support/seq4all/
+     (port.conf, obj*.bin, autosave.bin; log on stderr, not a file on the Mac).
+
+WINDOW
+  720x720 at start. Resize it to any shape; the layout recomputes from the smaller side. Mouse clicks are scaled
+  for Retina displays.
+
+GAMEPADS
+  Pair the controller in System Settings > Bluetooth (or plug it in by USB). SDL opens the first game controller
+  and hot-plugs controllers that arrive later. Xbox, PlayStation, Switch Pro and most 8BitDo pads work with
+  SDL's built-in mappings.
+  If the face buttons feel swapped for your pad, the Mac build uses the SDL game-controller mapping by default.
+  The R36's physical layout notes do not apply here; use the printed labels on your pad.
+
+KEYBOARD MAP
+  Arrow keys       D-pad
+  A B X Y          the four face buttons
+  Q / W            L1 / R1
+  1 / 2            L2 / R2 (hold)
+  3 / 4            L3 / R3 (stick click)
+  Return / Space   START (play/stop)
+  Backspace        SELECT (tap = panic; hold + A = tab on/off; hold + Left/Right = channel; hold + Up/Down =
+                   octave for the current tab)
+  Esc              quit
+  I / K            left stick up/down
+  J / L            left stick left/right
+  T / G            right stick up/down
+  F / H            right stick left/right
+
+MOUSE
+  Click the tab rail to change tab. Click a menu row once to select it, twice to activate it (double-click within
+  450 ms). Click a PERFORM pad to play it. Click a STEPS cell to toggle it. Click a SONG block once to select,
+  twice to skip there. Click the PARTICLES box to drop a particle at that column; click a MOODS card once to
+  select, twice to play. The mouse works alongside the pad and keyboard at all times.
+
+MIDI (CoreMIDI)
+  SETTINGS > MIDI OUT / MIDI IN list the CoreMIDI destinations and sources.
+  - For a virtual port, open Audio MIDI Setup > Window > Show MIDI Studio, double-click IAC Driver, enable
+    "Device is online"; an "IAC Driver Bus 1" destination/source appears.
+  - Select it in SETTINGS > MIDI OUT (and MIDI IN if you want to receive).
+  - A USB MIDI keyboard/interface appears automatically when plugged in; SETTINGS > MIDI IN & LEARN can learn its
+    notes or CCs to the PERFORM pads and actions.
+  - Clock out/transport out/in, MIDI thru and the four stick CCs are in SETTINGS > MIDI OUT.
+
+THEMES
+  SETTINGS > THEME: CLASSIC, CLASSIC LIGHT, OLDSCHOOL (warm synth panel), MECHA (purple/green) and GIRLY. A
+  applies; left/right previews and applies. The choice is saved in port.conf.
+
+OCTAVE, PER TAB
+  Hold SELECT (Backspace) and press UP or DOWN. This changes the octave of the current tab only, from -3 to +3;
+  each tab remembers its own. The footer shows "OCT +1" when it is not zero. Drums are not transposed.
+
+QUIT
+  SETTINGS > QUIT, or Esc.
+
+BUILDING
+  From r36/:
+    make host       # native binary for this Mac
+    make macapp     # dist/seq4all.app + dist/seq4all-macos-arm64.zip
+  The app bundles libSDL2 and libSDL3 in Contents/Frameworks and signs ad-hoc. The Linux/PortMaster build is
+  make aarch64 / make port.

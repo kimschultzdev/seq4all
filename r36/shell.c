@@ -1,0 +1,497 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Kim Schultz
+ * shell: the seq4all engine's side of the port. It is the firmware's app.c without the FM-1's screen and panel:
+ * the mode scheduler, the tricks, live keys, the project blobs, the store and the MIDI output. The engines
+ * (src/core) are recompiled as they are; this file only gives them a Linux handheld to live on. */
+#include "r36.h"
+#include "ui.h"
+
+uint16_t s4a_band[240 * S4A_BAND_H];
+uint32_t now_ms, frame_no;
+int cur_mode = M_HUB;
+Engine *ENG[NMODES] = {&E_STEPS, &E_BUBBLES, &E_MOODS, &E_TUNES, &E_SONG, &E_DICE, &E_BREAKS, 0};
+
+/* ------------------------------------------------------------------------------------------------ the toast --- */
+static char toast_a[40], toast_b[48];
+static uint32_t toast_until;
+void toast(const char *a, const char *b)
+{
+    s4_strncpy(toast_a, a ? a : "", sizeof toast_a - 1);
+    s4_strncpy(toast_b, b ? b : "", sizeof toast_b - 1);
+    toast_until = now_ms + 1800;
+}
+void shell_toast(const char *a, const char *b) { toast(a, b); }
+const char *shell_toast_a(void) { return toast_a; }
+const char *shell_toast_b(void) { return toast_b; }
+uint32_t shell_toast_until(void) { return toast_until; }
+uint32_t shell_now(void) { return now_ms; }
+
+/* ---------------------------------------------------------------------------------------------- the engines --- */
+static uint8_t pending_on[NMODES];
+int app_launch_pulses(void)
+{
+    static const int q[5] = {0, PPQN, PBAR, 2 * PBAR, 4 * PBAR};
+    return q[S.launch_q % 5];
+}
+void engine_set_running(int m, int on)
+{
+    if (m < 0 || m >= NMODES || !ENG[m]) return;
+    Engine *e = ENG[m];
+    if (on) {
+        if (e->running || pending_on[m]) return;
+        if (!T.running || app_launch_pulses() == 0) {
+            e->running = 1;
+            if (T.running && e->start) e->start();
+        } else pending_on[m] = 1;
+    } else {
+        pending_on[m] = 0;
+        if (!e->running) return;
+        e->running = 0;
+        if (e->stop) e->stop();
+    }
+}
+void shell_engine_force(int m, int on)      /* the song form's start/stop: at once, not at the next launch */
+{
+    if (m < 0 || m >= NMODES || !ENG[m]) return;
+    pending_on[m] = 0;
+    if (on) {
+        if (!ENG[m]->running) {
+            ENG[m]->running = 1;
+            if (T.running && ENG[m]->start) ENG[m]->start();
+        }
+    } else if (ENG[m]->running) {
+        ENG[m]->running = 0;
+        if (ENG[m]->stop) ENG[m]->stop();
+    }
+}
+int app_engine_visible(const Engine *e) { return cur_mode < NMODES && ENG[cur_mode] == e; }
+int app_trick_held(void) { return -1; }
+int shell_running(int m) { return m >= 0 && m < NMODES && ENG[m] ? (ENG[m]->running || pending_on[m]) : 0; }
+int shell_mode(void) { return cur_mode; }
+
+void app_pulse(uint32_t p)
+{
+    int q = app_launch_pulses();
+    if (q == 0 || p % (uint32_t)q == 0)
+        for (int m = 0; m < NMODES; m++)
+            if (pending_on[m]) {
+                pending_on[m] = 0;
+                ENG[m]->running = 1;
+                if (ENG[m]->start) ENG[m]->start();
+            }
+    for (int m = 0; m < NMODES; m++) {
+        Engine *e = ENG[m];
+        if (e && e->running && e->pulse) {
+            int tab = tab_for_mode(m);
+            out_src = e->src;
+            out_set_oct(tab >= 0 ? CFG.tab_oct[tab] * 12 : 0);
+            e->pulse(p);
+            out_set_oct(0);
+        }
+    }
+}
+void app_transport(int running)
+{
+    for (int m = 0; m < NMODES; m++) {
+        Engine *e = ENG[m];
+        if (!e) continue;
+        if (pending_on[m] && running) { pending_on[m] = 0; e->running = 1; }
+        if (!e->running) continue;
+        if (running && e->start) e->start();
+        if (!running && e->stop) e->stop();
+    }
+}
+void shell_enter_mode(int m)
+{
+    if (m < 0 || m >= NMODES) { cur_mode = m; return; }
+    if (m == M_SETTINGS || !ENG[m]) { cur_mode = m; return; }
+    if (S.stop_others)
+        for (int k = 0; k < NMODES; k++)
+            if (k != m && ENG[k] && !(m == M_SONG && (k == M_MOODS || k == M_TUNES))) engine_set_running(k, 0);
+    if (m == M_SONG) { engine_set_running(M_MOODS, 0); engine_set_running(M_TUNES, 0); }
+    if (m == M_MOODS || m == M_TUNES) engine_set_running(M_SONG, 0);
+    engine_set_running(m, 1);
+    cur_mode = m;
+}
+void shell_engine_toggle(int m)
+{
+    if (m < 0 || m >= NMODES || !ENG[m]) return;
+    engine_set_running(m, !(ENG[m]->running || pending_on[m]));
+}
+void shell_feed(int mode, const Input *in, uint32_t pressed, uint32_t released, uint32_t kdown, uint32_t kup)
+{
+    if (mode < 0 || mode >= NMODES || !ENG[mode] || !ENG[mode]->input) return;
+    {
+        int tab = tab_for_mode(mode);
+        out_set_oct(tab >= 0 ? CFG.tab_oct[tab] * 12 : 0);
+        ENG[mode]->input(in, pressed, released, kdown, kup);
+        out_set_oct(0);
+    }
+}
+void shell_knobs(int mode, KnobBar *kb)
+{
+    memset(kb, 0, sizeof *kb);
+    if (mode >= 0 && mode < NMODES && ENG[mode] && ENG[mode]->knobs) ENG[mode]->knobs(kb);
+}
+int shell_trick_on(int mode, int t)
+{
+    if (mode < 0 || mode >= NMODES || !ENG[mode] || t < 0 || t >= NTRICK) return 0;
+    return ENG[mode]->ts[t].on;
+}
+void shell_trick(int mode, int t)
+{
+    if (mode < 0 || mode >= NMODES || !ENG[mode] || t < 0 || t >= NTRICK) return;
+    Engine *e = ENG[mode];
+    if (e->tricks[t].kind == TK_ONESHOT) {
+        if (e->trick) { e->trick(t, TEV_PRESS); e->trick(t, TEV_RELEASE); }
+        toast(S.nerd ? e->tricks[t].nerd : e->tricks[t].normal, "ONE SHOT");
+    } else {
+        e->ts[t].on ^= 1;
+        if (e->trick) e->trick(t, e->ts[t].on ? TEV_PRESS : TEV_RELEASE);
+        toast(S.nerd ? e->tricks[t].nerd : e->tricks[t].normal, e->ts[t].on ? "ON" : "OFF");
+    }
+}
+void shell_trick_param(int mode, int t, int k, int delta)
+{
+    if (mode < 0 || mode >= NMODES || !ENG[mode] || t < 0 || t >= NTRICK || k < 0 || k > 3) return;
+    Engine *e = ENG[mode];
+    const TrickDef *d = &e->tricks[t];
+    int v = e->ts[t].p[k] + delta;
+    v = v < d->lo[k] ? d->lo[k] : v > d->hi[k] ? d->hi[k] : v;
+    e->ts[t].p[k] = (int8_t)v;
+    if (e->trick) e->trick(t, TEV_PARAM);
+}
+void shell_transport_toggle(void)
+{
+    clock_toggle();
+    toast(T.running ? "PLAYING" : "STOPPED", T.running ? "the engines follow the clock" : "every owed note off");
+}
+void shell_panic_all(void)
+{
+    panic();
+    toast("ALL NOTES OFF", "panic");
+}
+
+/* --------------------------------------------------------------------------------------------- live keys --- */
+static int8_t live_note[NKEYS], live_part[NKEYS];
+void app_keys_play(const Input *in, uint32_t kdown, uint32_t kup, int part, int transpose)
+{
+    for (int k = 0; k < NKEYS; k++) {
+        if (kdown & BIT(k)) {
+            int v = S.key_vel_fixed ? S.key_vel : in->vel[k];
+            live_note[k] = (int8_t)CLAMP(KEY_NOTE0 + k + transpose, 0, 127);
+            live_part[k] = (int8_t)part;
+            if (part == PART_DRUMS) out_live_drum(k % NDV, v);
+            else out_live_on(part, live_note[k], v);
+        }
+        if ((kup & BIT(k)) && live_part[k] != PART_DRUMS) out_live_off(live_part[k], live_note[k]);
+    }
+}
+void shell_midi_note(int part, int note, int vel, int on)
+{
+    if (on) out_live_on(part, note, vel);
+    else out_live_off(part, note);
+}
+void shell_midi_cc(int part, int cc, int val) { out_cc(part, cc, val, clock_gen()); }
+
+/* ------------------------------------------------------------------------------------------------ capture --- */
+void capture_to_steps(int src, int drums)
+{
+    static CapEv ev[256];
+    uint32_t now = clock_now(), bar0 = now / PBAR * PBAR;
+    int bars = S.capture_bars ? S.capture_bars : 2;
+    uint32_t span = (uint32_t)bars * PBAR, from, to = bar0;
+    int n, k = 0, tr;
+    char b[28];
+    if (!T.running) { toast("PRESS PLAY FIRST", "a capture needs a run"); return; }
+    if (bar0 < span) { from = 0; to = bar0 ? bar0 : now; } else from = bar0 - span;
+    n = capture_collect(from, to, src, ev, COUNT(ev));
+    for (int i = 0; i < n; i++) if (ev[i].drum == drums) ev[k++] = ev[i];
+    if (!k) { toast("NOTHING YET", "let it play a bar"); return; }
+    tr = seq_capture(ev, k, from, bars, drums);
+    if (drums) s4_fmt(b, 28, "into tracks 1-4, %d bars", bars);
+    else s4_fmt(b, 28, "into track %d, %d bars", tr + 1, bars);
+    toast("SAVED TO STEPS", b);
+}
+int shell_capture(int src, int drums) { capture_to_steps(src, drums); return 1; }
+
+/* ------------------------------------------------------------------------------------------------ projects --- */
+#define P_MAGIC 0x53345031u
+#define PROJ_BYTES (3 * 3840)
+#define AUTOSAVE_FILE "autosave.bin"
+static int8_t proj_has[NPROJ] = {-1, -1, -1, -1, -1, -1, -1, -1};
+static int project_blob(uint8_t *b, int max)
+{
+    int n = 8;
+    uint32_t magic = P_MAGIC;
+    memcpy(b, &magic, 4);
+    b[n++] = H.key; b[n++] = H.scale;
+    memcpy(b + n, &T.bpm10, 2); n += 2;
+    b[n++] = T.swing; b[n++] = T.energy;
+    for (int m = 0; m < NMODES; m++) {
+        Engine *e = ENG[m];
+        int len = e && e->save ? e->save(b + n + 3, max - n - 7) : 0;
+        if (len < 0) len = 0;
+        b[n] = (uint8_t)m; b[n + 1] = (uint8_t)(len & 255); b[n + 2] = (uint8_t)(len >> 8);
+        n += 3 + len;
+    }
+    uint32_t total = (uint32_t)n + 4;
+    memcpy(b + 4, &total, 4);
+    uint32_t c = s4_crc32(b, n);
+    memcpy(b + n, &c, 4);
+    return n + 4;
+}
+int shell_project_save(int slot)
+{
+    uint8_t *b = (uint8_t *)s4a_band;
+    int n = project_blob(b, PROJ_BYTES);
+    if (slot < 0 || slot >= NPROJ) return 0;
+    for (int k = 0; k < PROJ_OBJS; k++) {
+        int off = k * 3840, len = MIN(3840, n - off);
+        if (len <= 0) { pf_store_save(OBJ_PROJ0 + slot * PROJ_OBJS + k, b, 0); continue; }
+        if (pf_store_save(OBJ_PROJ0 + slot * PROJ_OBJS + k, b + off, len) != 0) { proj_has[slot] = -1; return 0; }
+    }
+    proj_has[slot] = 1;
+    return 1;
+}
+static int project_read(int slot, uint8_t *b)
+{
+    int n = 0;
+    for (int k = 0; k < PROJ_OBJS; k++) {
+        int r = pf_store_load(OBJ_PROJ0 + slot * PROJ_OBJS + k, b + k * 3840, 3840);
+        if (r <= 0) break;
+        n = k * 3840 + r;
+        if (r < 3840) break;
+    }
+    uint32_t magic, total, c;
+    if (n < 16) return 0;
+    memcpy(&magic, b, 4);
+    memcpy(&total, b + 4, 4);
+    if (magic != P_MAGIC || total > (uint32_t)n || total < 16) return 0;
+    memcpy(&c, b + total - 4, 4);
+    return s4_crc32(b, (int)total - 4) == c ? (int)total : 0;
+}
+int shell_project_load(int slot)
+{
+    uint8_t *b = (uint8_t *)s4a_band;
+    int total, n = 8;
+    if (slot < 0 || slot >= NPROJ) return 0;
+    total = project_read(slot, b);
+    if (!total) return 0;
+    H.key = b[n++] % 12;
+    H.scale = b[n++] % NSCALES;
+    uint16_t bpm;
+    memcpy(&bpm, b + n, 2); n += 2;
+    clock_set_bpm10(bpm);
+    T.swing = (uint8_t)CLAMP(b[n], 50, 75); n++;
+    T.energy = (uint8_t)CLAMP(b[n], 25, 150); n++;
+    harmony_default_chord();
+    while (n + 3 <= total - 4) {
+        int m = b[n], len = b[n + 1] | (b[n + 2] << 8);
+        n += 3;
+        if (n + len > total - 4) break;
+        if (m < NMODES && ENG[m] && ENG[m]->load) ENG[m]->load(b + n, len);
+        n += len;
+    }
+    return 1;
+}
+static int autosave_write(void)
+{
+    char p[1400];
+    uint8_t *b = (uint8_t *)s4a_band;
+    int n = project_blob(b, PROJ_BYTES);
+    FILE *f;
+    snprintf(p, sizeof p, "%s/" AUTOSAVE_FILE, R36_DATA);
+    f = fopen(p, "wb");
+    if (!f) return 0;
+    fwrite(b, 1, (size_t)n, f);
+    fclose(f);
+    return 1;
+}
+static int autosave_read(void)
+{
+    char p[1400];
+    uint8_t *b = (uint8_t *)s4a_band;
+    FILE *f;
+    int n, total, k = 8;
+    snprintf(p, sizeof p, "%s/" AUTOSAVE_FILE, R36_DATA);
+    f = fopen(p, "rb");
+    if (!f) return 0;
+    n = (int)fread(b, 1, PROJ_BYTES, f);
+    fclose(f);
+    if (n < 16) return 0;
+    uint32_t magic, tot, crc;
+    memcpy(&magic, b, 4);
+    memcpy(&tot, b + 4, 4);
+    if (magic != P_MAGIC || tot > (uint32_t)n || tot < 16) return 0;
+    memcpy(&crc, b + tot - 4, 4);
+    if (s4_crc32(b, (int)tot - 4) != crc) return 0;
+    total = (int)tot;
+    H.key = b[k++] % 12;
+    H.scale = b[k++] % NSCALES;
+    uint16_t bpm;
+    memcpy(&bpm, b + k, 2); k += 2;
+    clock_set_bpm10(bpm);
+    T.swing = (uint8_t)CLAMP(b[k], 50, 75); k++;
+    T.energy = (uint8_t)CLAMP(b[k], 25, 150); k++;
+    harmony_default_chord();
+    while (k + 3 <= total - 4) {
+        int m = b[k], len = b[k + 1] | (b[k + 2] << 8);
+        k += 3;
+        if (k + len > total - 4) break;
+        if (m < NMODES && ENG[m] && ENG[m]->load) ENG[m]->load(b + k, len);
+        k += len;
+    }
+    return 1;
+}
+void shell_autosave(void) { autosave_write(); }
+void shell_autoload(void) { autosave_read(); }
+int shell_project_exists(int slot)
+{
+    if (slot < 0 || slot >= NPROJ) return 0;
+    if (proj_has[slot] < 0) {
+        uint32_t magic = 0;
+        uint8_t b[8];
+        proj_has[slot] = (int8_t)(pf_store_load(OBJ_PROJ0 + slot * PROJ_OBJS, b, 8) >= 8 && (memcpy(&magic, b, 4), magic == P_MAGIC));
+    }
+    return proj_has[slot];
+}
+
+/* ------------------------------------------------------------------------------------------- platform: pf_* --- */
+uint32_t pf_ms(void) { return r36_ms(); }
+void pf_midi(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2) { midi_out(ports, st, d1, d2); }
+void pf_blit(int y, int h, const uint16_t *px)
+{
+    (void)y; (void)h; (void)px;
+}
+void pf_leds(uint32_t b, uint32_t k) { (void)b; (void)k; }
+uint32_t pf_lock(void) { return 0; }
+void pf_unlock(uint32_t f) { (void)f; }
+void pf_backlight(int level) { (void)level; }
+static void obj_path(char *p, size_t n, int obj) { snprintf(p, n, "%s/obj%02d.bin", R36_DATA, obj); }
+int pf_store_save(int obj, const void *p, int n)
+{
+    char path[1200];
+    FILE *f;
+    obj_path(path, sizeof path, obj);
+    f = fopen(path, "wb");
+    if (!f) return -1;
+    if (n > 0 && fwrite(p, 1, (size_t)n, f) != (size_t)n) { fclose(f); return -1; }
+    fclose(f);
+    return 0;
+}
+int pf_store_load(int obj, void *p, int max)
+{
+    char path[1200];
+    FILE *f;
+    int n;
+    obj_path(path, sizeof path, obj);
+    f = fopen(path, "rb");
+    if (!f) return -1;
+    n = (int)fread(p, 1, (size_t)max, f);
+    fclose(f);
+    return n;
+}
+int pf_ble_on(void) { return 0; }
+void pf_ble_enable(int on) { (void)on; }
+int pf_ble_connected(void) { return 0; }
+int pf_bledev_state(void) { return 0; }
+void pf_bledev_scan(int on) { (void)on; }
+int pf_bledev_found(int i, char name[24]) { (void)i; if (name) name[0] = 0; return 0; }
+void pf_bledev_connect(int i) { (void)i; }
+void pf_bledev_disconnect(void) {}
+int pf_usb_host_state(void) { return 0; }
+void pf_usb_host(int on) { (void)on; }
+const char *pf_usb_host_name(void) { return ""; }
+int pf_battery(void)
+{
+    static const char *const cap[] = {"/sys/class/power_supply/battery/capacity", "/sys/class/power_supply/BAT0/capacity"};
+    for (int i = 0; i < 2; i++) {
+        FILE *f = fopen(cap[i], "r");
+        int v = -1;
+        if (f) {
+            if (fscanf(f, "%d", &v) != 1) v = -1;
+            fclose(f);
+        }
+        if (v >= 0) {
+            FILE *s = fopen("/sys/class/power_supply/battery/status", "r");
+            char b[32] = "";
+            if (s) { if (!fgets(b, sizeof b, s)) b[0] = 0; fclose(s); }
+            if (strstr(b, "Charg") || strstr(b, "Full")) return 4;
+            return v >= 80 ? 3 : v >= 50 ? 2 : v >= 20 ? 1 : 0;
+        }
+    }
+    return -1;
+}
+
+/* the firmware's app.c widgets, for the engine draw functions (never called on the R36) */
+uint16_t ui_ink(void) { return TH->text; }
+uint16_t ui_ink_dim(void) { return TH->dim; }
+void ui_panel_tint(int x, int y, int w, int h, uint16_t t, int a) { (void)x; (void)y; (void)w; (void)h; (void)t; (void)a; }
+void ui_panel(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
+void ui_knob_val(KnobBar *kb, int i, const char *label, const char *val, int pct)
+{
+    if (!kb || i < 0 || i > 3) return;
+    kb->label[i] = label;
+    s4_strncpy(kb->value[i], val ? val : "", 11);
+    kb->value[i][11] = 0;
+    kb->pct[i] = (uint8_t)CLAMP(pct, 0, 100);
+}
+void ui_knob_int(KnobBar *kb, int i, const char *label, int v, int lo, int hi)
+{
+    char b[12];
+    s4_fmt(b, 12, "%d", v);
+    ui_knob_val(kb, i, label, b, hi > lo ? (v - lo) * 100 / (hi - lo) : 0);
+}
+int ui_chip_w(const char *s) { return (int)strlen(s) * 6 + 10; }
+int ui_chip(int x, int y, const char *s, uint16_t c, int lit) { (void)x; (void)y; (void)s; (void)c; (void)lit; return 0; }
+void ui_row(int y, int h, const char *label, const char *val, int sel, uint16_t c)
+{ (void)y; (void)h; (void)label; (void)val; (void)sel; (void)c; }
+void ui_meter(int x, int y, int w, int h, int pct, uint16_t c) { (void)x; (void)y; (void)w; (void)h; (void)pct; (void)c; }
+void ui_header(const char *title, const char *sub, uint16_t c) { (void)title; (void)sub; (void)c; }
+void ui_dots(int cx, int y, int n, int cur, uint16_t c) { (void)cx; (void)y; (void)n; (void)cur; (void)c; }
+void ui_help_lines(const char *const *lines, int n) { (void)lines; (void)n; }
+
+/* -------------------------------------------------------------------------------------------------- the core --- */
+void s4a_init(void)
+{
+    settings_defaults();
+    settings_load();
+    theme_set(S.theme);
+    clock_init();
+    harmony_default_chord();
+    for (int m = 0; m < NMODES; m++) {
+        Engine *e = ENG[m];
+        if (!e) continue;
+        for (int t = 0; t < NTRICK; t++)
+            for (int k = 0; k < 4; k++) e->ts[t].p[k] = e->tricks[t].def[k];
+        if (e->init) e->init();
+    }
+    now_ms = pf_ms();
+    for (int p = 0; p < NPARTS; p++)
+        if (S.part[p].prog < 128 && S.part[p].ports) pf_midi(S.part[p].ports, (uint8_t)(0xC0 | S.part[p].ch), S.part[p].prog, 0);
+}
+void s4a_tick(void) { clock_tick(); }
+void s4a_midi_in(uint8_t st, uint8_t d1, uint8_t d2, int port) { clock_midi_in(st, d1, d2, port); }
+void s4a_panic(void) { panic(); }
+void s4a_say(const char *a, const char *b) { toast(a, b); }
+void s4a_input(const Input *in)
+{
+    (void)in;
+    now_ms = pf_ms();
+    clock_service();
+    for (int m = 0; m < NMODES; m++)
+        if (ENG[m] && ENG[m]->bg) ENG[m]->bg(now_ms);
+    if (settings_dirty() && !T.running) settings_save();
+}
+void s4a_loop(const Input *in) { s4a_input(in); }
+void shell_frame(void) { s4a_input(0); }
+void shell_init(void)
+{
+    s4a_init();
+    if (autosave_read()) { CFG.key = (uint8_t)H.key; CFG.scale = (uint8_t)H.scale; }
+    now_ms = pf_ms();
+    cur_mode = M_HUB;
+}
+void shell_save_settings(void) { settings_save(); }
+void shell_tick(void) { clock_tick(); }

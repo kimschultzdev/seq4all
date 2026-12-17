@@ -1,0 +1,28 @@
+# Optional, beside the program: uncomment and change what the R36 gets wrong.
+# The launcher maps the firmware's own button numbers; these are overrides.
+# S4A_PAD=native          # read the firmware's raw map; "gc" opens an SDL game controller
+# S4A_DEADZONE=0.18
+# S4A_AXIS_LX=0
+# S4A_AXIS_LY=1
+# S4A_AXIS_RX=2
+# S4A_AXIS_RY=3
+# S4A_INVERT_LX=0
+# S4A_INVERT_LY=1         # a stick's Y is down-positive; 1 makes up positive
+# S4A_INVERT_RX=0
+# S4A_INVERT_RY=1
+# S4A_BTN_SOUTH=0
+# S4A_BTN_EAST=1
+# S4A_BTN_NORTH=2
+# S4A_BTN_WEST=3
+# S4A_BTN_L1=4
+# S4A_BTN_R1=5
+# S4A_BTN_L2=6
+# S4A_BTN_R2=7
+# S4A_BTN_SELECT=8
+# S4A_BTN_START=9
+# S4A_BTN_L3=11
+# S4A_BTN_R3=12
+# S4A_BTN_UP=13
+# S4A_BTN_DOWN=14
+# S4A_BTN_LEFT=15
+# S4A_BTN_RIGHT=16

@@ -135,6 +135,7 @@ void panic(void);
 
 /* output: everything musical goes through these (they schedule, route, and record for capture) */
 void out_note(int part, int note, int vel, uint32_t at, uint32_t len);
+void out_set_oct(int semis);   /* per-tab octave transpose at the port */
 void out_drum(int voice, int vel, uint32_t at, uint32_t len);
 void out_cc(int part, int cc, int val, uint32_t at);
 void out_live_on(int part, int note, int vel);      /* live keys: now */

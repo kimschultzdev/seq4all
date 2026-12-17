@@ -856,3 +856,43 @@ static void steps_init(void) { pattern_default(); for (int i = 0; i < NTR; i++) 
 
 Engine E_STEPS = {"STEPS", "STEP SEQUENCER", SRC_SEQ, 0, TRICKS, {{0}}, steps_init, steps_start, steps_stop, steps_pulse, 0,
                   steps_input, steps_knobs, steps_draw, steps_trick, 0, steps_help, steps_save, steps_load, steps_leds};
+
+#ifdef S4A_VIEW
+#include "s4a_view.h"
+void seq_view(S4ASeqView *v)
+{
+    memset(v, 0, sizeof *v);
+    for (int i = 0; i < NTR; i++) {
+        Track *t = &P.tr[i];
+        S4ATrackView *o = &v->tr[i];
+        o->len = t->len; o->rate = t->rate; o->dir = t->dir; o->part = t->part; o->type = t->type; o->voice = t->voice;
+        o->lock = t->lock; o->mute = t->mute; o->solo = t->solo; o->vel = t->vel; o->gate = t->gate;
+        o->transpose = t->transpose;
+        for (int s = 0; s < NST; s++) {
+            Step *st = &P.st[i][s];
+            S4AStepView *b = &v->st[i][s];
+            b->on = (st->flags & SF_ON) != 0;
+            b->note = st->note; b->vel = st->vel; b->chance = st->chance;
+            b->roll = (uint8_t)S_ROLL(st); b->chord = S_CHORD(st); b->cond = S_COND(st);
+            b->accent = (st->flags & SF_ACC) != 0; b->slide = (st->flags & SF_SLIDE) != 0;
+            b->push = st->push;
+        }
+        v->play_pos[i] = (int8_t)last_pos[i];
+        v->play_live[i] = (uint8_t)(T.running && last_pos[i] >= 0 && now_ms - last_ms[i] < 400);
+    }
+    v->sel = (int8_t)sel; v->page = (int8_t)page; v->view = (int8_t)view; v->kpage = (int8_t)kpage;
+    v->running = E_STEPS.running;
+    v->pulse = clock_now();
+}
+void seq_toggle_mute(int track)
+{
+    if (track < 0 || track >= NTR) return;
+    P.tr[track].mute ^= 1;
+    if (P.tr[track].mute) out_release_part(P.tr[track].part);
+}
+void seq_toggle_solo(int track)
+{
+    if (track < 0 || track >= NTR) return;
+    P.tr[track].solo ^= 1;
+}
+#endif

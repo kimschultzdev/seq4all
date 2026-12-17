@@ -275,3 +275,20 @@ static void d_init(void) { reroll_all(); }
 
 Engine E_DICE = {"DICE", "ALEATORIC", SRC_DICE, 0, DT, {{0}}, d_init, d_start, 0, d_pulse, 0, d_input, d_knobs, d_draw,
                  d_trick, 0, d_help, d_save, d_load, d_leds};
+
+#ifdef S4A_VIEW
+#include "s4a_view.h"
+void dice_view(S4ADiceView *v)
+{
+    memset(v, 0, sizeof *v);
+    v->algo = D.algo; v->lock = D.lock; v->dens = D.dens; v->range = D.range; v->len = D.len; v->rate = D.rate;
+    v->n = D.len;
+    for (int i = 0; i < D.len && i < 32; i++) {
+        v->deg[i] = D.st[i].deg;
+        v->on[i] = D.st[i].on;
+        v->vel[i] = D.st[i].vel;
+    }
+    v->pos = (int8_t)pos;
+    v->running = E_DICE.running;
+}
+#endif

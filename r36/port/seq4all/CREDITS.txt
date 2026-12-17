@@ -1,0 +1,11 @@
+seq4all for the R36 Ultra
+Kim Schultz - @kimschultz.jpg - kimschultz.com.br
+
+The seq4all engine and the original FM-1 firmware: Kim Schultz, GPL-3.0-or-later.
+fm1-base, the M-VAVE FM-1 platform: Charles Vestal and contributors, MPL-2.0.
+Barlow Semi Condensed: SIL Open Font License 1.1 (see fonts/Barlow-OFL.txt).
+stb_truetype and stb_image_write: Sean Barrett, public domain / MIT-0.
+SDL2: zlib licence (linked from the system).
+
+This is a native port: the engine in src/core is recompiled for aarch64 Linux and given a new UI. There is no
+emulator or adapter layer in it.

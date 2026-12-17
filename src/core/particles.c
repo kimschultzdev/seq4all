@@ -373,3 +373,45 @@ static void b_init(void) { build_pegs(); }
 
 Engine E_BUBBLES = {"BUBBLES", "PARTICLES", SRC_BUBBLES, 0, BT, {{0}}, b_init, 0, 0, 0, b_bg, b_input, b_knobs, b_draw,
                     b_trick, 0, b_help, b_save, b_load, b_leds};
+
+#ifdef S4A_VIEW
+#include "s4a_view.h"
+void particles_view(S4APartView *v)
+{
+    memset(v, 0, sizeof *v);
+    for (int i = 0; i < NP; i++) {
+        Pt *p = &pt[i];
+        S4APtView *o = &v->pt[i];
+        o->x = p->x; o->y = p->y; o->vx = p->vx; o->vy = p->vy;
+        o->type = p->type; o->alive = p->alive; o->life = p->life;
+        o->flash = p->flash && now_ms - p->flash < 160;
+    }
+    v->n = NP;
+    v->count = BC.count; v->type = BC.type; v->world = BC.world; v->octaves = BC.octaves;
+    v->grav = BC.grav; v->bounce = BC.bounce; v->energy = BC.energy;
+    v->pegs_n = (uint8_t)pegs_n;
+    for (int i = 0; i < pegs_n && i < 48; i++) { v->pegs[i][0] = pegs[i][0]; v->pegs[i][1] = pegs[i][1]; }
+    v->running = E_BUBBLES.running;
+}
+void particles_wind(float vx, float vy)
+{
+    for (int i = 0; i < NP; i++)
+        if (pt[i].alive) { pt[i].vx += vx; pt[i].vy += vy; }
+}
+void particles_gravity(int g) { BC.grav = (int8_t)CLAMP(g, -100, 100); }
+void particles_clear(void)
+{
+    for (int i = 0; i < NP; i++) pt[i].alive = 0;
+}
+void particles_remove_one(void)
+{
+    for (int i = 0; i < NP; i++)
+        if (pt[i].alive) { pt[i].alive = 0; return; }
+}
+void particles_fill(void)
+{
+    int want = BC.count > NP ? NP : BC.count;
+    for (int i = 0; i < NP && alive_count() < want; i++)
+        spawn(X0 + 12 + frand() * (X1 - X0 - 24), Y0 + 12 + frand() * (Y1 - Y0 - 24), BC.type % NPT);
+}
+#endif

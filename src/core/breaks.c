@@ -289,3 +289,35 @@ static void k_load(const uint8_t *b, int n) { if (n == (int)sizeof K) { memcpy(&
 
 Engine E_BREAKS = {"DRUMMER", "BREAKBEAT", SRC_BREAKS, 0, KT, {{0}}, 0, k_start, 0, k_pulse, 0, k_input, k_knobs, k_draw,
                    k_trick, 0, k_help, k_save, k_load, k_leds};
+
+#ifdef S4A_VIEW
+#include "s4a_view.h"
+static uint8_t pat_hit(const char *pat, int i)
+{
+    char c;
+    if (!pat) return 0;
+    c = pat[i];
+    return c == 'x' || c == 'X' || c == 'c' ? (uint8_t)(c == 'X' ? 2 : 1) : 0;
+}
+static uint8_t pat_ghost(const char *pat, int i) { return pat && pat[i] == 'g' ? 1 : 0; }
+void breaks_view(S4ABreaksView *v)
+{
+    const Break *b = &BRK[K.brk % NBRK];
+    memset(v, 0, sizeof *v);
+    s4_strncpy(v->name, b->name, sizeof v->name - 1);
+    s4_strncpy(v->credit, b->credit, sizeof v->credit - 1);
+    v->brk = K.brk; v->chop = K.chop; v->ghosts = K.ghosts; v->feel = K.feel; v->loop = K.loop;
+    v->bars = b->bars; v->slices = (uint8_t)(loop16() / 16);
+    v->running = E_BREAKS.running;
+    v->cur16 = (int8_t)cur16;
+    v->n16 = (uint8_t)loop16();
+    for (int i = 0; i < v->n16 && i < 64; i++) {
+        v->hits[0][i] = pat_hit(b->k, i);
+        v->hits[1][i] = pat_hit(b->s, i);
+        v->hits[2][i] = pat_ghost(b->s, i);
+        v->hits[3][i] = (uint8_t)(pat_hit(b->h, i) ? pat_hit(b->h, i) : pat_ghost(b->h, i) ? 2 : 0);
+        v->hits[4][i] = pat_hit(b->r, i);
+        v->hits[5][i] = (uint8_t)(pat_hit(b->t, i) ? pat_hit(b->t, i) : pat_hit(b->p, i) ? pat_hit(b->p, i) : pat_ghost(b->t, i) ? 2 : 0);
+    }
+}
+#endif
