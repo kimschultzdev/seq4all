@@ -5,7 +5,7 @@
 # make fuzz    8 long random sessions under address + undefined-behaviour checks: no crash, no stuck note
 # make fm1check   the core needs nothing the FM-1 lacks (no libm; of libc only memcpy, memset, memcmp)
 # The firmware itself is built by fm1-base: see docs/BUILDING.md.
-VERSION = 0.1
+VERSION = 0.11
 CC ?= cc
 CFLAGS ?= -O2 -g
 CFLAGS += -std=c11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Isrc/core -Isrc/ui
