@@ -23,7 +23,7 @@
 #include "s4a.h"
 #include "s4a_view.h"
 
-#define R36_VERSION "0.12"
+#define R36_VERSION "0.2"
 #define R36_NAME "SEQ4ALL"
 
 typedef uint32_t Col;
@@ -60,9 +60,22 @@ void ui_mark_dirty(void);
 Col tab_accent(int tab);
 /* what a page drew where, for the mouse and the touch screen (pointer.c) */
 enum { HOT_NONE, HOT_TAB, HOT_PLAY, HOT_HEAD, HOT_SWITCH, HOT_KNOB, HOT_PERF, HOT_SONG, HOT_DRIVE, HOT_ENG, HOT_BOX, HOT_STEP, HOT_PLACE, HOT_CHORD,
-       HOT_SETTAB, HOT_SETROW, HOT_SETSW };
+       HOT_SETTAB, HOT_SETROW, HOT_SETSW, HOT_BTN, HOT_LAYER, HOT_PANEL, HOT_TEMPO, HOT_MIDI, HOT_MOD, HOT_STICK, HOT_TRACK, HOT_SLICE, HOT_SETVAL, HOT_SETDO, HOT_BPM };
 void ui_clear_hot(void);
 void ui_hot(Rect r, int code, int a, int b);
+void ui_pointer_down(int64_t id, int x, int y);
+void ui_pointer_move(int64_t id, int x, int y);
+void ui_pointer_up(int64_t id);
+void ui_pointer_cancel(void);
+void ui_page_changed(void);
+void ui_pointer_step(uint32_t t);
+void ui_finger(int what, int64_t id, int x, int y);      /* 0 down, 1 move, 2 up */
+int ui_touch(void);                    /* a finger was used last: larger things, and buttons that say what they do */
+int ui_pointing(void);                 /* there is a mouse or a finger: arrows beside the values */
+float ui_stick(int i);                 /* the sticks drawn on the screen, -1..1 */
+int ui_test_find(const char *s, int *x, int *y);
+void ui_test_list(void);
+void ui_test_ink(void);
 void ui_mouse_down(int x, int y);
 void ui_mouse_move(int x, int y);
 void ui_mouse_up(void);
@@ -85,6 +98,7 @@ typedef struct {
     int connected;
     int raw;                           /* the firmware's own button map (ROCKNIX) */
     int kb;                            /* the keyboard was used last: hints name its keys */
+    int ptr;                           /* 1 the mouse, 2 a finger was used after the last button */
 } Pad;
 extern Pad PAD;
 void pad_init(void);
@@ -220,6 +234,8 @@ enum { ACT_NONE, ACT_OK, ACT_BACK, ACT_ALT, ACT_MENU, ACT_UP, ACT_DOWN, ACT_LEFT
        ACT_ONOFF, ACT_CH_DOWN, ACT_CH_UP, ACT_OCT_DOWN, ACT_OCT_UP, ACT_TO_STEPS, ACT_KNOB_PAGE, ACT_SOLO, ACT_ERASE, ACT_MOVE_UP, ACT_MOVE_DOWN, ACT_LATCH,
        ACT_SETTINGS, ACT_PROJECTS, ACT_TEMPO_UP, ACT_TEMPO_DOWN, ACT_BLOCK_PREV, ACT_BLOCK_NEXT, ACT_TO_START, ACT_LOOP, ACT_TAP, ACT_PANIC };
 int ui_layer(void);
+int ui_sticky(void);                   /* a layer that was opened with the mouse or a finger stays open */
+void ui_sticky_set(int layer);
 uint32_t ui_layer_ms(void);            /* how long the layer key has been held */
 int ui_down(int p);
 int ui_ok_held(void);
@@ -228,6 +244,7 @@ int axis_turn(int i, float v, uint32_t dt);
 int ui_action_for(int layer, int b);
 const char *ui_action_name(int a);
 void ui_do(int a);
+void ui_button(int p, int down);       /* a button of the pad, pressed on the screen */
 void ui_press(int p);
 void ui_release(int p);
 void ui_step(void);                    /* sticks, repeats and timers (locked) */
@@ -266,6 +283,7 @@ int tabs_ok_waits(void);
 void tabs_action(int a);
 void tabs_frame(uint32_t dt, const float ax[4]);
 void tabs_knob(int k, int d);
+void tabs_tap(int k);                  /* a dial that was tapped, not turned */
 void tabs_hot(int code, int a, int b, int mx, int my);
 void tabs_wheel(int code, int a, int b, int d);
 void tabs_draw(Rect body);
@@ -283,6 +301,7 @@ void perform_hints(void);
 void perform_frame(uint32_t dt, const float ax[4]);
 void perform_knob(int k, int d);
 void perform_pad(int i, int down);
+void perform_mod(int act, int down, int held);
 int perform_button(int p, int down);
 void perform_midi(int act, int on, int val);
 void perform_latch(void);
@@ -299,6 +318,8 @@ void eng_release_ok(void);
 int eng_ok_now(void);
 void eng_frame(uint32_t dt, const float ax[4]);
 void eng_knob(int k, int d);
+void eng_tap(int k);
+void eng_step_drag(int trk, int step, int axis, int d);
 void eng_draw(Rect body, int t);
 void eng_hints(void);
 void eng_hot(int code, int a, int b, int mx, int my);
@@ -328,12 +349,15 @@ void form_draw(Rect body);
 void form_hints(void);
 void form_hot(int code, int a, int b);
 void form_wheel(int d);
+void form_scroll(int n);
 void form_state(void);
 
 /* settings_tab.c */
 void settings_enter(void);
 void settings_from(int tab);           /* where B goes back to */
 void settings_projects(void);
+void settings_midi(void);
+void settings_scroll(int n);
 void settings_draw(Rect body);
 void settings_hints(void);
 void settings_action(int a);

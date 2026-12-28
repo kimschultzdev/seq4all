@@ -19,6 +19,9 @@ The whole guide, with what changed since 0.11, is in [BUTTONS.txt](../../docs/BU
 
 On **PERFORM** the buttons are eight pads instead: A B X Y, then UP LEFT RIGHT DOWN. L2 held makes them chords, R2 bass notes.
 
+**Mouse and touch** reach all of this too: press what you see, drag a dial, use the arrows beside a value. EDIT and PROJECT at
+the foot of the screen are the two held layers.
+
 ## The tabs
 
 | Tab | |

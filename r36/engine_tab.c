@@ -12,6 +12,7 @@ typedef struct { int row, col, in, box, step, trk, at; } EState;
 static EState es[NTABS];
 static int et = TAB_STEPS;
 #define ES (es[et])
+static float ring_x, ring_y, ring_r;                    /* where stage_breakbeat put its ring */
 #include "stage.inc"
 
 static int key_down = -1, key_mode;                    /* the engine key A holds */
@@ -88,7 +89,7 @@ static void steps_action(int a)
     case ACT_MINUS: case ACT_PLUS: {
         int len = tr[ES.trk].len, to = ES.step + d * 16;
         if (to >= 0 && to / 16 * 16 < len) ES.step = to;
-        else if (d > 0 && len <= 16) toast("ONE PAGE", "LENGTH (B, then the left stick sideways) adds steps");
+        else if (d > 0 && len <= 16) toast("ONE PAGE", ui_pointing() ? "done, then the LENGTH dial adds steps" : "LENGTH (B, then the left stick sideways) adds steps");
         break;
     }
     case ACT_OK: engine_seq_toggle(ES.trk, ES.step); hear_step(); break;
@@ -191,6 +192,7 @@ static void act(int a)
         if (row != ER_KNOBS && row != ER_TRICKS) { ES.row = ER_KNOBS; ES.col = col = 0; }
         turn(row == ER_TRICKS ? 0 : col, a == ACT_PLUS ? 1 : -1);
         break;
+    case ACT_BACK: if (row == ER_TRICKS && PAD.ptr) { ES.row = ER_KNOBS; ES.col = 0; } break;      /* the dials turn the engine again, not the trick */
     case ACT_MENU: if (m != M_STEPS) shell_capture(ENG[m]->src, m == M_BREAKS); break;
     default: break;
     }
@@ -221,6 +223,20 @@ void eng_frame(uint32_t dt, const float ax[4])
     if (any) ui_mark_dirty();
 }
 void eng_knob(int k, int d) { turn(k, d); ui_mark_dirty(); }
+void eng_tap(int k) { if (tab_on(et) && !inside() && ES.row != ER_TRICKS) { ES.row = ER_KNOBS; ES.col = k & 3; ui_mark_dirty(); } }
+/* a step dragged up or down (its note) or sideways (its velocity), as A held with the D-pad */
+void eng_step_drag(int trk, int step, int axis, int d)
+{
+    static GenView v;
+    if (tab_mode(et) != M_STEPS || !tab_on(et)) return;
+    engine_view(M_STEPS, &v);
+    if (!v.e.seq.st[trk & 7][step & 63].on) return;
+    ES.row = ER_PICTURE; ES.in = 1; ES.trk = trk & 7; ES.step = step & 63;
+    follow();
+    engine_turn(M_STEPS, axis, d);
+    if (!axis) hear_step();
+    ui_mark_dirty();
+}
 
 /* what SELECT + button does here, for the panel and the test; the names ui.c does not know */
 const char *eng_place_name(void)
@@ -239,16 +255,21 @@ void eng_hints(void)
 {
     int m = tab_mode(et);
     if (inside() && m == M_STEPS) {
+        if (ui_touch()) {                                /* first what has no other place on the screen: a narrow bar drops the rest */
+            ui_hint("L2 R2", "16 steps"); ui_hint("X", "mute"); ui_hint("B", "done"); ui_hint("DRAG", "drag a step: note / velocity");
+            return;
+        }
         ui_hint("A", "step"); ui_hint("B", "done"); ui_hint("X", "mute"); ui_hint("L2 R2", "16 steps"); ui_hint("hold A", "note / velocity");
     } else if (inside()) {
         ui_hint("A", eng_place_name());
-        if (places(m)) ui_hint("L2 R2", m == M_MOODS ? "chord" : m == M_BREAKS ? "slice" : "where");
-        ui_hint("<>", "setting"); ui_hint("UP DOWN", "change"); ui_hint("B", "done");
+        if (ui_touch() ? m == M_BREAKS : places(m)) ui_hint("L2 R2", m == M_MOODS ? "chord" : m == M_BREAKS ? "slice" : "where");
+        if (!ui_touch()) { ui_hint("<>", "setting"); ui_hint("UP DOWN", "change"); }       /* a finger is on them already */
+        ui_hint("B", "done");
     } else if (ES.row == ER_HEAD) {
         ui_hint("A", "on / off");
         if (tab_part(et) >= 0) ui_hint("<>", "MIDI channel");
-    } else if (ES.row == ER_KNOBS) { ui_hint("hold A", "turn"); ui_hint("L2 R2", "turn"); }
-    else if (ES.row == ER_TRICKS) { ui_hint("A", "trick"); ui_hint("STICKS", "shape it"); }
+    } else if (ES.row == ER_KNOBS) { if (!ui_touch()) { ui_hint("hold A", "turn"); ui_hint("L2 R2", "turn"); } }
+    else if (ES.row == ER_TRICKS) { if (PAD.ptr) ui_hint("B", "back to the knobs"); else ui_hint("A", "trick"); ui_hint("STICKS", "shape it"); }
     else ui_hint("A", "edit");
     if (!inside() && m != M_STEPS) ui_hint("Y", "to STEPS");
 }
@@ -260,8 +281,9 @@ void knob_card(Rect a, int axis, const char *lab, const char *val, const char *n
     rbox(a.x, a.y, a.w, a.h, 5, foc ? PANEL2 : PANEL);
     if (foc) frame(a.x, a.y, a.w, a.h, 2, ACCENT);
     text_fit(F_BOLD, S_SM, a.x + 6, a.y + 5, a.w - u * 3 / 2, foc ? TEXT : DIM, lab);
-    axis_tag(a.x + a.w - u * 3 / 4, a.y + 5, axis, DIM);
+    if (!ui_touch()) axis_tag(a.x + a.w - u * 3 / 4, a.y + 5, axis, DIM);
     int top = a.y + 5 + text_h(S_SM) + 4, bot = a.y + a.h - text_h(S_MD) - 8;
+    if (name[0] && ui_touch()) bot -= text_h(S_SM);      /* the bar is taller then, and the dials are smaller */
     float r = (a.w - u < bot - top ? a.w - u : bot - top) * 0.5f, cx = a.x + a.w / 2.f;
     float cy = top + (bot - top) / 2.f + (name[0] ? 0 : r * 0.12f);
     if (r > 8) {
@@ -279,13 +301,15 @@ static void marks(int m, const GenView *v, Rect a, Col c)
 {
     int u = g_lay.u;
     if (m == M_STEPS) {
-        int lw = u * 7 / 2, gx = a.x + lw, gw = a.w - lw - u / 2, top = a.y + u * 2, rh = (a.h - u * 5 / 2) / 8, cw = gw / 16;
+        const StepGrid sg = step_grid(a);
+        int lw = sg.gx - a.x, gx = sg.gx, top = sg.top, rh = sg.rh, cw = sg.cw;
         int from = inside() ? ES.step / 16 * 16 : 0;
         for (int i = 0; i < S4AV_TRACKS; i++) {
             const S4ASeqView *q = &v->e.seq;
             int pos = q->play_live[i] ? q->play_pos[i] : -1, first = inside() ? from : pos >= 16 ? pos / 16 * 16 : 0;
             if (q->tr[i].solo) text_r(F_BOLD, S_SM, gx - 4, vcen(S_SM, top + i * rh, rh - 2), SOLOC, "S");
-            for (int k = 0; k < 16; k++) ui_hot(R(gx + k * cw, top + i * rh, cw, rh), HOT_STEP, i, first + k);
+            ui_hot(R(a.x, top + i * rh, lw, rh), HOT_TRACK, i, 0);
+            for (int k = 0; k < 16 && first + k < q->tr[i].len; k++) ui_hot(R(gx + k * cw, top + i * rh, cw, rh), HOT_STEP, i, first + k);
         }
     } else if (m == M_BUBBLES) {
         Rect b = R(a.x + u / 2, a.y + u * 2, a.w - u, a.y + a.h - a.y - u * 2 - u - u / 2);
@@ -296,12 +320,18 @@ static void marks(int m, const GenView *v, Rect a, Col c)
             tri(x - u * 0.45f, b.y, x + u * 0.45f, b.y, x, b.y + u * 0.6f, ACCENT);
         }
     } else if (m == M_MOODS) {
-        int np = v->e.moods.nprog > 16 ? 16 : v->e.moods.nprog, cols = np > 5 ? (np + 1) / 2 : np ? np : 1, rows = np > 5 ? 2 : 1;
-        int card = rows == 2 ? u * 9 / 5 : u * 9 / 4, y0 = a.y + a.h - card * rows - u / 2, cw = (a.w - u) / cols;
+        int np = v->e.moods.nprog > 16 ? 16 : v->e.moods.nprog;
         for (int i = 0; i < np; i++) {
-            Rect k = R(a.x + u / 2 + i % cols * cw + 2, y0 + i / cols * card, cw - 4, card - 3);
+            Rect k = chord_card(a, i, np);
             if (inside() && i == ES.at) frame(k.x - 1, k.y - 1, k.w + 2, k.h + 2, 2, ACCENT);
             ui_hot(k, HOT_CHORD, i, 0);
+        }
+    } else if (m == M_BREAKS && v->e.brk.n16 >= 16) {    /* the ring is one bar: a step of it is the slice that holds it */
+        ui_hot(a, HOT_SLICE, v->e.brk.n16, 0);
+        if (inside() && ui_pointing() && ring_r > 0) {
+            int s16 = v->e.brk.n16 / 16, st = (ES.at & 15) * s16, bar = T.running && v->e.brk.cur16 >= 0 ? v->e.brk.cur16 / 16 : 0;
+            float da = 6.2831853f / 16;
+            if (st / 16 == bar) arc(ring_x, ring_y, ring_r + 5, 4, st % 16 * da - da / 2, (st % 16 + s16) * da - da / 2, ACCENT);
         }
     }
     (void)c;
@@ -355,7 +385,14 @@ void eng_draw(Rect b, int t)
         Rect f = a;
         a = stage_settings(&v, a, c, inside());
         int bh = u * 5 / 2, bw = v.nset ? (f.w - u) / v.nset : 0;
-        for (int i = 0; i < v.nset; i++) ui_hot(R(f.x + u / 2 + i * bw, f.y + f.h - bh - u / 3, bw, bh), HOT_BOX, i, 0);
+        for (int i = 0; i < v.nset; i++) {               /* its left half is less, its right half more */
+            Rect q = R(f.x + u / 2 + i * bw, f.y + f.h - bh - u / 3, bw / 2, bh + u / 3);
+            ui_hot(q, HOT_BOX, i, -1);
+            ui_hot(R(q.x + q.w, q.y, bw - q.w, q.h), HOT_BOX, i, 1);
+            if (!ui_pointing()) continue;
+            arrow(R(q.x + 2, q.y, u * 9 / 10, bh), -1, DIM);
+            arrow(R(q.x + bw - u * 9 / 10 - 2, q.y, u * 9 / 10, bh), 1, DIM);
+        }
     }
     switch (m) {
     case M_STEPS: stage_steps(&v, a, c, inside()); break;
@@ -374,17 +411,35 @@ void eng_draw(Rect b, int t)
 void eng_hot(int code, int a, int b, int mx, int my)
 {
     int m = tab_mode(et);
-    (void)my;
     if (m < 0 || !tab_on(et)) return;
     switch (code) {
+    case HOT_HEAD: key_release(); ES.in = 0; ES.row = ER_HEAD; ES.col = 0; break;
     case HOT_ENG:
+        if (a == ER_PICTURE && inside()) { if (m == M_TUNES || m == M_DICE) play_place(m); break; }      /* these two have one place: the picture */
         ES.in = 0;
         ES.row = a;
         ES.col = b;
         if (a == ER_TRICKS) shell_trick(m, b);
         else if (a == ER_PICTURE) picture_enter(m);
         break;
-    case HOT_BOX: ES.row = ER_PICTURE; ES.in = 1; ES.box = a; engine_set_turn(m, a, 1); break;
+    case HOT_BOX: ES.row = ER_PICTURE; ES.in = 1; ES.box = a; engine_set_turn(m, a, b < 0 ? -1 : 1); break;
+    case HOT_TRACK: {                                   /* once: this track. Again: mute */
+        int again = inside() && ES.trk == a;
+        ES.row = ER_PICTURE; ES.in = 1; ES.trk = a;
+        steps_action(again ? ACT_ALT : ACT_NONE);
+        break;
+    }
+    case HOT_SLICE: {
+        float dx = mx - ring_x, dy = my - ring_y, at = atan2f(dx, -dy) / 6.2831853f * 16 + 0.5f;
+        static GenView v;
+        engine_view(m, &v);
+        int bar = T.running && v.e.brk.cur16 >= 0 ? v.e.brk.cur16 / 16 : 0, s16 = a / 16 > 0 ? a / 16 : 1;
+        if (!inside()) picture_enter(m);
+        if (dx * dx + dy * dy > ring_r * ring_r * 1.3f) break;
+        ES.at = CLAMP((bar * 16 + ((int)floorf(at) + 16) % 16) / s16, 0, 15);
+        play_place(m);
+        break;
+    }
     case HOT_STEP: ES.row = ER_PICTURE; ES.in = 1; ES.trk = a; ES.step = b; follow(); steps_action(ACT_OK); break;
     case HOT_PLACE: ES.row = ER_PICTURE; ES.in = 1; ES.at = CLAMP(b > 0 ? (mx - a) * 16 / b : 0, 0, 15); play_place(m); break;
     case HOT_CHORD: ES.row = ER_PICTURE; ES.in = 1; ES.at = a; play_place(m); break;

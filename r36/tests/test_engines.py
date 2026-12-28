@@ -47,11 +47,32 @@ for t in ENGINES:
     r = Run([f"0:tab={t}", "tap=DOWN", "tap=RIGHT"] + sum([["tap=A", "tap=DOWN"] for _ in range(8)], []) + ["tap=START"], conf(on=[t, 8]), secs=5)
     check(f"{n}: with all tricks on it still plays, and stops clean", len(r.notes()) > 1 and not r.hanging(), (len(r.notes()), r.hanging()))
 
+# ---- the pictures stand in the middle of their panel, in every shape of screen -------------------------------------
+for size in "720x720 640x480 480x320 1280x800 2400x1057 720x1280".split():
+    for finger in (0, 2):
+        s = [f"0:finger={finger}", "20:tap=START"] + ([f"30:finger={finger}"] if finger else [])
+        for t in range(STEPS, SETTINGS):
+            s += [f"{2100 + 40 * t}:tab={t}", "ink"]
+        s += [f"2600:tab={ALEATORIC}", "tap=START", f"finger={finger}", "2700:ink"] + ["tap=DOWN", "tap=LEFT", "tap=DOWN", "tap=DOWN", "tap=DOWN"] + sum([["tap=L2", "ink"] for _ in range(7)], [])       # LENGTH 15 to 9: a last row that is not full
+        out = [l.split() for l in Run(s, conf(on=[2, 3, 4, 5, 6, 7, 8]), S4A_RES=size).out.splitlines() if l.startswith("ink ")]
+        check(f"{size}: every picture was measured", len(out) == 14, len(out))
+        for i, (_, u, rows, whole) in enumerate(out):
+            u, (l, r) = int(u[2:]), map(int, whole[4:].split(":"))
+            n = NAMES[STEPS + i] if i < 6 else f"ALEATORIC with {22 - i} steps"
+            check(f"{size}{' by touch' if finger else ''}: {n} is in the middle", abs(l - r) <= max(3, u // 3) or (n == "MELODY" and 0 <= r - l <= 10), (l, r))      # the first note's dot hangs over the bar line
+            if i >= 6:                                      # stopped: no die is lit. The lowest two units are the slider
+                worst = max((abs(a - b) for a, b, y in (map(int, p.split(":")) for p in rows[5:].split(",") if p) if y > 2 * u), default=999)
+                check(f"{size}{' by touch' if finger else ''}: {n}: each row of dice is in the middle", worst <= 3, worst)
+
 # ---- the pictures play -------------------------------------------------------------------------------------------
 r = Run(["0:tab=4", *IN, "tap=R2", "100:down=A", "400:up=A"])
 check("HARMONY: A holds the chosen chord and lets it go", len(r.notes(3)) >= 3 and not r.hanging(), (r.notes(), r.hanging()))
 s = st(PARTICLES, *IN, "100:down=SELECT", "tap=B", "up=SELECT", "state", "tap=A", "tap=R2", "tap=A", "tap=R2", "tap=A", "state")
 check("PARTICLES: SELECT + B empties the box, A drops one where the arrow is", int(s[1]["alive"]) >= int(s[0]["alive"]) + 3 and s[1]["at"] == "2", (s[0]["alive"], s[1]["alive"], s[1]["at"]))
+r = Run(["0:tab=4", *IN, "100:down=A", "200:tab=0", "state", "300:up=A"])
+check("HARMONY: a chord that is played by hand has its function: i is the tonic", r.states[0]["fn"] == "T", r.states[0]["fn"])
+s = st(PARTICLES, "100:down=SELECT", "tap=B", "up=SELECT", "400:state", "tap=DOWN", "tap=A", "500:tap=A", "700:state")
+check("PARTICLES: the box stays empty until one is dropped", (s[0]["alive"], s[1]["alive"]) == ("0", "1"), [x["alive"] for x in s])
 check("BREAKBEAT: A plays the slice", Run(["0:tab=7", *IN, "tap=A"]).notes(10))
 m = Run(["0:tab=5", *IN, "tap=START", "1500:tap=A", "3000:tap=START"], conf(on=[5, 8]))
 check("MELODY: A writes a new motif while it plays", m.notes(1) and not m.hanging())

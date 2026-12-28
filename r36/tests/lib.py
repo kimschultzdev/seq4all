@@ -50,6 +50,7 @@ class Run:
         self.data, self.err, self.code = data, r.stderr, r.returncode
         if r.returncode != code or "cannot do" in r.stderr or "too long" in r.stderr:
             check(f"{name}: runs", False, (r.returncode, r.stderr[-700:]))
+        self.out = r.stdout
         self.states = []
         for line in r.stdout.splitlines():
             if line.startswith("state "):

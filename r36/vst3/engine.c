@@ -216,7 +216,9 @@ static void e_blur(void)
     static const int all[] = {SK_UP, SK_DOWN, SK_LEFT, SK_RIGHT, SK_ENTER, 'z', 'x', 's', 'a', 'q', 'w', '1', '2', '3', '4', SK_SHIFT, 'j', 'l', 'i', 'k', 'f', 'h', 't', 'g'};
     for (int i = 0; i < (int)(sizeof all / sizeof all[0]); i++)
         if (all[i] != SK_ENTER || ui_down(PB_START)) e_key(all[i], 0);
-    e_mouse(SM_UP, 0, 0, 0);
+    shell_lock();
+    ui_pointer_cancel();
+    shell_unlock();
 }
 static void e_open(const char *dir)
 {

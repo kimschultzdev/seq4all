@@ -13,7 +13,7 @@ static const char *const EXT[4] = {"TRIADS", "7THS", "9THS", "11/13"};
 static const int REMAP[12] = {PB_A, PB_B, PB_X, PB_Y, PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_L2, PB_R2, PB_L3, PB_R3};
 static const char *const REMAP_N[12] = {"A", "B", "X", "Y", "UP", "DOWN", "LEFT", "RIGHT", "L2", "R2", "L3", "R3"};
 enum { K_NONE, K_VALUE, K_SWITCH, K_DO };               /* what a row is: text, a value, a switch, something A does */
-static int cat, row, top, from = TAB_PERFORM, ask;      /* ask: 1 load, 2 save over, waiting for the second press */
+static int cat, row, top, free_, from = TAB_PERFORM, ask;      /* ask: 1 load, 2 save over, waiting for the second press */
 static uint32_t ask_ms;
 
 /* the parts by the names of the tabs that play them */
@@ -111,7 +111,7 @@ static int row_get(int i, char l[48], char v[80], int *on)
 #undef L_
 #undef V_
 }
-static void go(int c, int r) { cat = wrapi_pub(c, NSG); row = CLAMP(cat == SG_THEME ? CFG.theme : r, 0, nrows() - 1); top = 0; ask = 0; midi_learn_stop(); ui_mark_dirty(); }
+static void go(int c, int r) { ui_page_changed(); free_ = 0; cat = wrapi_pub(c, NSG); row = CLAMP(cat == SG_THEME ? CFG.theme : r, 0, nrows() - 1); top = 0; ask = 0; midi_learn_stop(); ui_mark_dirty(); }
 static void change(int d)
 {
     ask = 0;
@@ -163,7 +163,7 @@ static void project(int save)                            /* anything that would 
     if (has && !sure) {
         ask = 1 + save;
         ask_ms = r36_ms();
-        toast(save ? "SAVE OVER THIS SLOT?" : "LOAD? WHAT PLAYS NOW IS REPLACED", save ? "X again" : "A again");
+        toast(save ? "SAVE OVER THIS SLOT?" : "LOAD? WHAT PLAYS NOW IS REPLACED", PAD.ptr ? "press it again" : save ? "X again" : "A again");
         return;
     }
     ask = 0;
@@ -195,10 +195,25 @@ static void ok(void)
     }
 }
 void settings_enter(void) { ask = 0; }
+/* what the mouse and a finger can press in a row: what A does, and what X does */
+static void row_does(int i, const char *do_[2])
+{
+    do_[0] = do_[1] = 0;
+    if (cat == SG_PROJECTS) { if (shell_project_exists(i)) do_[0] = "LOAD"; do_[1] = "SAVE"; }
+    if (cat == SG_THEME && CFG.theme != i) do_[0] = "USE";
+    if (cat == SG_BUTTONS && i == 12) do_[0] = "RESET";
+    if (cat == SG_PLAY && i == 10) do_[0] = "DO IT";
+    if (cat == SG_ABOUT && i == 6) do_[0] = "QUIT";
+    if (cat == SG_IN && i == 3) do_[0] = midi_learn_armed() ? "STOP" : "LEARN";
+    if (cat == SG_IN && i > 3) { do_[0] = "LEARN"; do_[1] = "REMOVE"; }
+}
 void settings_projects(void) { go(SG_PROJECTS, 0); }
+void settings_midi(void) { go(SG_OUT, 0); }
+void settings_scroll(int n) { top += n; free_ = 1; ui_mark_dirty(); }       /* dragged: it does not follow the chosen row */
 void settings_action(int a)
 {
     if (tabs_current() != TAB_SETTINGS) return;
+    free_ = 0;
     switch (a) {
     case ACT_UP: row = CLAMP(row - 1, 0, nrows() - 1); ask = 0; break;
     case ACT_DOWN: row = CLAMP(row + 1, 0, nrows() - 1); ask = 0; break;
@@ -233,8 +248,18 @@ void settings_frame(uint32_t dt, const float ax[4])
 void settings_hot(int code, int a, int b)
 {
     if (code == HOT_SETTAB) go(a, 0);
-    if (code == HOT_SETROW) { int again = row == a; row = a; if (again && b != K_SWITCH) ok(); }
-    if (code == HOT_SETSW) { row = a; ok(); }
+    if (code == HOT_SETTAB) { ui_mark_dirty(); return; }
+    if (a < 0 || a >= nrows()) return;                   /* a row that was removed in the meantime */
+    if (row != a) ask = 0;
+    row = a;
+    if (code == HOT_SETROW && cat == SG_THEME) change(0);
+    if (code == HOT_SETSW) ok();
+    if (code == HOT_SETVAL) change(b);
+    if (code == HOT_SETDO) {
+        if (cat == SG_IN && row == 3 && midi_learn_armed()) midi_learn_stop();
+        else if (b) settings_action(ACT_ALT);
+        else ok();
+    }
     ui_mark_dirty();
 }
 void settings_wheel(int d) { settings_action(d > 0 ? ACT_UP : ACT_DOWN); }

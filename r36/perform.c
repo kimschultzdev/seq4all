@@ -86,6 +86,16 @@ static void action(int a, int on, int vel)
     else if (a == PA_TABPREV) tabs_tab(-1);
     ui_mark_dirty();
 }
+/* CHORD and BASS on the screen: a tap keeps them, held longer they end with the finger. LATCH is a switch anyway */
+void perform_mod(int a, int down, int held)
+{
+    if (!tab_on(TAB_PERFORM)) return;
+    if (a == PA_LATCH) { if (down) perform_latch(); return; }
+    int *m = a == PA_CHORD ? &PF.chord : &PF.bass, *other = a == PA_CHORD ? &PF.bass : &PF.chord;
+    if (down) { *m = !*m; if (*m) *other = 0; }
+    else if (held) *m = 0;
+    ui_mark_dirty();
+}
 int perform_button(int p, int down)                     /* 1 = the button is part of the instrument */
 {
     int a = cfg_action(p);
@@ -140,7 +150,8 @@ static void modifier(Rect r, const char *name, int act, int on)
     const char *b = button_of(act);
     rbox(r.x, r.y, r.w, r.h, 5, on ? ACCENT : PANEL);
     text(F_BOLD, S_MD, r.x + u / 2, vcen(S_MD, r.y, r.h), on ? BG : TEXT, name);
-    text_r(F_BOLD, S_SM, r.x + r.w - u / 2, vcen(S_SM, r.y, r.h), on ? BG : DIM, b[0] ? b : "--");
+    if (!ui_touch()) text_r(F_BOLD, S_SM, r.x + r.w - u / 2, vcen(S_SM, r.y, r.h), on ? BG : DIM, b[0] ? b : "--");
+    ui_hot(r, HOT_MOD, act, 0);
 }
 void perform_draw(Rect b)
 {
@@ -169,7 +180,12 @@ void perform_draw(Rect b)
     if (H.has_chord) { chord_symbol(H.root, H.q, -1, H.key, sym); engine_plain(sym); }
     text(F_SEMI, S_SM, x + u / 2, y + u / 3, DIM, "HARMONY NOW");
     text(F_BOLD, S_XL, x + u / 2, y + ch - text_h(S_XL) - u / 2, H.has_chord ? TEXT : FAINT, H.has_chord ? sym : "--");
-    if (H.has_chord) text_r(F_BOLD, S_MD, x + rw - u / 2, y + ch - text_h(S_MD) - u * 0.6f, c, FN_NERD[H.fn]);
+    int sticks = ui_pointing() && on && (PF.chord || PF.bass), sw = rw * 3 / 10;       /* then the sticks send controllers */
+    for (int k = 0; k < 2 && sticks; k++) {
+        snprintf(v, sizeof v, "CC %d / %d", CFG.cc_stick[k * 2], CFG.cc_stick[k * 2 + 1]);
+        draw_stick(R(x + rw - (2 - k) * (sw + p), y + p, sw, ch - 2 * p), k, 1, v);
+    }
+    if (H.has_chord) text_r(F_BOLD, S_MD, x + rw - u / 2 - (sticks ? 2 * (sw + p) : 0), y + ch - text_h(S_MD) - u * 0.6f, c, FN_NERD[H.fn % NFN]);
     modifier(R(x, y + ch + p, mw, mh), "CHORD", PA_CHORD, PF.chord);
     modifier(R(x + mw + p, y + ch + p, mw, mh), "BASS", PA_BASS, PF.bass);
     modifier(R(x + 2 * (mw + p), y + ch + p, rw - 2 * (mw + p), mh), "LATCH", PA_LATCH, PF.latch);
@@ -181,7 +197,7 @@ void perform_draw(Rect b)
         rbox(r.x, r.y, r.w, r.h, 6, lit ? c : PANEL);
         if (r36_ms() - PF.flash[i] < 140u) frame(r.x, r.y, r.w, r.h, 2, TEXT);
         else if (PF.latched[i]) frame(r.x, r.y, r.w, r.h, 2, ACCENT);
-        text(F_BOLD, S_MD, r.x + u / 2, r.y + u / 2, lit ? BG : c, btn[0] ? btn : "--");
+        if (!ui_touch()) text(F_BOLD, S_MD, r.x + u / 2, r.y + u / 2, lit ? BG : c, btn[0] ? btn : "--");
         text_r(F_SEMI, S_SM, r.x + r.w - u / 2, r.y + u / 2, lit ? BG : DIM, ROM[i]);
         if (PF.chord) { chord_symbol(root % 12, pad_quality(i), -1, H.key, v); engine_plain(v); }
         else snprintf(v, sizeof v, "%s", note_text(PF.bass ? scale_degree_note(H.key, H.scale, i, PF.octave) : root));
@@ -198,6 +214,7 @@ void perform_hints(void)
 }
 void perform_state(void)
 {
+    printf("|fn=%s", H.has_chord ? H.fn < NFN ? FN_NERD[H.fn] : "NONSENSE" : "-");
     printf("|key=%d|octave=%d|ext=%d|vel=%d|latch=%d|chord=%d|bass=%d|held=", H.key, PF.octave, PF.colour, PF.vel, PF.latch, PF.chord, PF.bass);
     for (int i = 0; i < 8; i++) printf("%d", PF.h[i].n);
 }

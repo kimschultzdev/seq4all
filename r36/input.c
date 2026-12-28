@@ -176,7 +176,7 @@ void pad_event(const SDL_Event *e)
         }
         p = keyboard_bit(e->key.keysym.sym);
         if (p < 0) break;
-        if (e->type == SDL_KEYDOWN) { key_down |= BITP(p); if (!e->key.repeat) tapped |= BITP(p); PAD.kb = 1; }
+        if (e->type == SDL_KEYDOWN) { key_down |= BITP(p); if (!e->key.repeat) tapped |= BITP(p); PAD.kb = 1; if (PAD.ptr == 2) PAD.ptr = 0; }
         else key_down &= ~BITP(p);
         break;
     case SDL_WINDOWEVENT: if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) key_down = 0; break;
@@ -184,13 +184,13 @@ void pad_event(const SDL_Event *e)
         p = gc && !raw_mode ? gc_bit(e->cbutton.button) : -1;
         if (p >= 0) {
             tapped |= BITP(p);
-            PAD.kb = 0;
+            PAD.kb = PAD.ptr = 0;
             if (n_gc > 1) gc_name(SDL_GameControllerFromInstanceID(e->cbutton.which));
         }
         break;
     case SDL_JOYBUTTONDOWN:
         if (!joy) break;
-        PAD.kb = 0;
+        PAD.kb = PAD.ptr = 0;
         for (p = 0; p < NPB; p++) if (raw_btn[p] == e->jbutton.button) tapped |= BITP(p);
         break;
     default: break;
@@ -268,7 +268,7 @@ void pad_frame(void)
         if (i == 3) PAD.ry = v;
     }
 }
-void pad_test_down(int p) { if (p >= 0 && p < NPB) { test_down |= BITP(p); PAD.kb = 0; } }
+void pad_test_down(int p) { if (p >= 0 && p < NPB) { test_down |= BITP(p); PAD.kb = PAD.ptr = 0; } }
 void pad_test_up(int p) { if (p >= 0 && p < NPB) test_down &= ~BITP(p); }
 void pad_test_stick(int i, float v)
 {

@@ -197,7 +197,9 @@ android)
     A=$(cd "${ANDROID_TOOLS:-$SISTER/build/android}" && pwd)
     KEY=${ANDROID_KEYSTORE:-$A/debug.jks}
     [ -f "$KEY" ] || { echo "no signing key: $KEY"; exit 1; }
+    # Android installs only what is not older, and versions here are decimals: 0.11, 0.12, 0.2, 0.21
     IFS=. read -r major minor patch <<< "$V"
+    minor=$(printf '%-2s' "$minor" | tr ' ' 0)
     W=$PWD/$P
     mkdir -p "$W/apk/assets" "$W/res/drawable" "$W/java" "$W/classes" "$W/tmp"
     export TMPDIR="$W/tmp" JAVA_HOME="$A/amazon-corretto-17.jdk/Contents/Home"
@@ -225,7 +227,7 @@ android)
     cp platform/icons/android-foreground.png "$W/res/drawable/icon_foreground.png"
     find "$W" -name '.*' -type f -delete
     aapt2 compile --dir "$W/res" -o "$W/res.zip"
-    aapt2 link -I "$jar" --manifest platform/android/AndroidManifest.xml --version-code $((major * 10000 + minor * 100 + ${patch:-0})) --version-name "$V" -o "$W/base.apk" "$W/res.zip"
+    aapt2 link -I "$jar" --manifest platform/android/AndroidManifest.xml --version-code $((major * 10000 + 10#$minor * 100 + ${patch:-0})) --version-name "$V" -o "$W/base.apk" "$W/res.zip"
     cp "$A/$SDL/android-project/app/src/main/java/org/libsdl/app/"*.java "$W/java/"
     # Android 14 wants to be told whether other apps may send to a receiver
     sed -i.bak 's/mContext.registerReceiver(mUsbBroadcast, filter);/if (android.os.Build.VERSION.SDK_INT >= 33) mContext.registerReceiver(mUsbBroadcast, filter, android.content.Context.RECEIVER_NOT_EXPORTED); else mContext.registerReceiver(mUsbBroadcast, filter);/' "$W/java/HIDDeviceManager.java"

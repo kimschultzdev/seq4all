@@ -68,6 +68,11 @@ void text_fit(int f, int s, float x, float y, float maxw, Col c, const char *t);
 void text_mid(int size, Rect a, Col c, const char *s);
 int axis_tag(int cx, int y, int axis, Col c);
 int hint_chip(int x, int y, int h, const char *btn, const char *what, Col c);
+int chip_w(const char *btn, const char *what, int h);
+void key_box(Rect r, int lit, Col c);
+void arrow(Rect r, int dir, Col c);
+int arrows(int right, int y, int h, int code, int a);
+void draw_stick(Rect r, int i, int both, const char *name);
 
 /* shared by the pages (ui.c, engine_tab.c) */
 void draw_switch(int x, int y, int w, int h, int on, Col c);

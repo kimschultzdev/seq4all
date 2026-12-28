@@ -8,6 +8,9 @@
  *   tap START      play / stop
  *   SELECT + START held for one second: quit
  *
+ * With the mouse or a finger a layer is opened and stays open (ui_sticky), and the buttons of its panel are pressed
+ * there: they arrive here as the pad's own.
+ *
  * The layer is taken when a button goes down. The panel a held layer shows, the hints and the dispatch all read
  * ui_action_for(), so they cannot disagree. */
 #include "r36.h"
@@ -15,15 +18,17 @@
 static uint8_t down[NPB], layer_at[NPB], raw[NPB];
 static int act_at[NPB];
 static uint32_t t_down[NPB], rep_next[NPB], quit_t, last_step;
-static int ok_pending, ok_down, start_used;
+static int ok_pending, ok_down, start_used, sticky, on_screen;
 
 int ui_layer(void)
 {
     if (down[PB_SELECT] && !down[PB_START]) return LY_EDIT;
     if (down[PB_START] && !down[PB_SELECT]) return LY_PROJECT;
-    return LY_PLAIN;
+    return down[PB_START] ? LY_PLAIN : sticky;
 }
-uint32_t ui_layer_ms(void) { int l = ui_layer(); return l == LY_PLAIN ? 0 : r36_ms() - t_down[l == LY_EDIT ? PB_SELECT : PB_START]; }
+int ui_sticky(void) { return sticky; }
+void ui_sticky_set(int l) { sticky = l; ui_mark_dirty(); }
+uint32_t ui_layer_ms(void) { int l = ui_layer(); return l == LY_PLAIN ? 0 : sticky == l ? 1000 : r36_ms() - t_down[l == LY_EDIT ? PB_SELECT : PB_START]; }
 int ui_down(int p) { return p >= 0 && p < NPB && down[p]; }
 int ui_ok_held(void) { return ok_down && down[PB_A]; }
 void ui_cancel_ok(void) { ok_pending = 0; }
@@ -139,8 +144,8 @@ void ui_do(int a)
     case ACT_OCT_DOWN: tab_octave_step(-1); return;
     case ACT_OCT_UP: tab_octave_step(1); return;
     case ACT_TO_STEPS: shell_capture(ENG[tab_mode(t)]->src, tab_mode(t) == M_BREAKS); return;
-    case ACT_SETTINGS: tabs_enter(TAB_SETTINGS); return;
-    case ACT_PROJECTS: tabs_enter(TAB_SETTINGS); settings_projects(); return;
+    case ACT_SETTINGS: sticky = LY_PLAIN; tabs_enter(TAB_SETTINGS); return;
+    case ACT_PROJECTS: sticky = LY_PLAIN; tabs_enter(TAB_SETTINGS); settings_projects(); return;
     case ACT_TEMPO_UP: clock_set_bpm10(T.bpm10 / 10 * 10 + 10); say_bpm("TEMPO"); return;
     case ACT_TEMPO_DOWN: clock_set_bpm10((T.bpm10 + 9) / 10 * 10 - 10); say_bpm("TEMPO"); return;
     case ACT_BLOCK_PREV: form_step(-1); return;
@@ -157,6 +162,10 @@ void ui_press(int p)
     uint32_t t = r36_ms();
     int l, a;
     if (p < 0 || p >= NPB || down[p]) return;
+    if (sticky && !on_screen) {                         /* the pad again: its own layers are held */
+        ui_sticky_set(LY_PLAIN);
+        if (p == PB_B) return;
+    }
     down[p] = 1;
     t_down[p] = t;
     act_at[p] = ACT_NONE;
@@ -197,12 +206,21 @@ void ui_release(int p)
     if (p == PB_SELECT || p == PB_START) quit_t = 0;
     if (p == PB_START && !start_used && !down[PB_SELECT]) ui_do(ACT_PLAY);
 }
+void ui_button(int p, int on)
+{
+    on_screen = 1;
+    if (on) ui_press(p);
+    else ui_release(p);
+    on_screen = 0;
+}
 void ui_step(void)
 {
     uint32_t t = r36_ms(), dt = last_step ? t - last_step : 16;
     float ax[4] = {PAD.lx, PAD.ly, PAD.rx, PAD.ry};
     last_step = t;
     if (dt > 100) dt = 100;
+    for (int i = 0; i < 4; i++) if (ui_stick(i) != 0) ax[i] = ui_stick(i);
+    ui_pointer_step(t);
     if (quit_t && (int32_t)(t - quit_t) >= 1000) { quit_t = 0; R36_QUIT = 1; }
     for (int p = 0; p < NPB; p++)
         if (down[p] && !raw[p] && repeats(act_at[p]) && (int32_t)(t - rep_next[p]) >= 0 && layer_at[p] == ui_layer()) {

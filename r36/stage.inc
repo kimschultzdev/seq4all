@@ -44,19 +44,42 @@ static Rect stage_settings(const GenView *v, Rect a, Col c, int inside) {
         int x = a.x + u / 2 + i * cw, foc = inside && ES.box == i;
         rbox(x + 2, y, cw - 4, h, 5, foc ? PANEL2 : mixc(BG, LINE, 0.6f));
         if (foc) frame(x + 2, y, cw - 4, h, 2, ACCENT);
-        text_fit(F_SEMI, S_SM, x + u / 2, y + 4, cw - u, DIM, v->set_label[i]);
-        int size = text_w(F_BOLD, S_MD, v->set_value[i]) <= cw - u ? S_MD : S_SM;
-        text_fit(F_BOLD, size, x + u / 2, y + h - text_h(size) - 6, cw - u, foc ? TEXT : c, v->set_value[i]);
+        int in = ui_pointing() ? u : u / 2;             /* room for the arrows of the mouse and the fingers */
+        int size = text_w(F_BOLD, S_MD, v->set_value[i]) <= cw - 2 * in ? S_MD : S_SM, up = u < 20 ? u / 5 : 4, low = u < 20 ? u * 3 / 10 : 6;
+        if (text_h(S_SM) + text_h(size) + up + low > h) { up = 0; low = 1; size = S_SM; }        /* a very small screen: both words, not one on the other */
+        text_fit(F_SEMI, S_SM, x + in, y + up, cw - 2 * in, DIM, v->set_label[i]);
+        text_fit(F_BOLD, size, x + in, y + h - text_h(size) - low, cw - 2 * in, foc ? TEXT : c, v->set_value[i]);
     }
     a.h -= h + u / 3;
     return a;
+}
+
+/* Where things stand in a picture. The drawing and the places that can be pressed (marks) both ask here. What does not
+ * divide evenly is shared between the two sides, so that the picture stays in the middle. */
+typedef struct { int x, gx, top, lw, rh, cw; } StepGrid;
+static StepGrid step_grid(Rect a) {
+    int u = g_lay.u, lw = u * 7 / 2, gw = a.w - lw - u / 2, gh = a.h - u * 5 / 2;
+    StepGrid g = { a.x + gw % 16 / 2, 0, a.y + u * 2 + gh % 8 / 2, lw, gh / 8, gw / 16 };
+    g.gx = g.x + lw;
+    return g;
+}
+/* place i of n in rows of `cols`: a last row that is not full stands in the middle */
+static int row_x(Rect a, int i, int n, int cols, int cw) {
+    int in_row = i / cols == (n - 1) / cols ? n - (n - 1) / cols * cols : cols;
+    return a.x + (a.w - in_row * cw) / 2 + i % cols * cw;
+}
+static Rect chord_card(Rect a, int i, int np) {
+    int u = g_lay.u, cols = np > 5 ? (np + 1) / 2 : np ? np : 1, rows = np > 5 ? 2 : 1;
+    int card = rows == 2 ? u * 9 / 5 : u * 9 / 4, cw = (a.w - u) / cols;
+    return (Rect){ row_x(a, i, np, cols, cw) + 2, a.y + a.h - card * rows - u / 2 + i / cols * card, cw - 4, card - 3 };
 }
 
 /* STEP SEQUENCER: eight tracks of steps. Outside, each row follows its own playhead; inside, all
  * rows show the 16 steps around the cursor. */
 static void stage_steps(const GenView *g, Rect a, Col c, int inside) {
     const S4ASeqView *v = &g->e.seq;
-    int u = g_lay.u, lw = u * 7 / 2, gx = a.x + lw, gw = a.w - lw - u / 2, top = a.y + u * 2, rh = (a.h - u * 5 / 2) / 8, cw = gw / 16;
+    const StepGrid sg = step_grid(a);
+    int u = g_lay.u, lw = sg.lw, gx = sg.gx, top = sg.top, rh = sg.rh, cw = sg.cw;
     char s[32];
     int from = inside ? ES.step / 16 * 16 : 0;
     if (inside) snprintf(s, sizeof s, "STEPS %d-%d", from + 1, from + 16);
@@ -67,8 +90,8 @@ static void stage_steps(const GenView *g, Rect a, Col c, int inside) {
         int len = v->tr[i].len ? v->tr[i].len : 16, pos = v->play_live[i] ? v->play_pos[i] : -1;
         int first = inside ? from : pos >= 16 ? pos / 16 * 16 : 0;
         if (sel) rbox(a.x + 3, y, a.w - 6, rh - 2, 4, alpha(c, 45));
-        text_fit(F_BOLD, S_SM, a.x + u / 2, vcen(S_SM, y, rh - 2), lw - u / 2 - 2, mute ? FAINT : sel ? TEXT : DIM, g->name[i]);
-        if (mute) fill(a.x + u / 2, y + rh / 2 - 1, lw - u, 1, FAINT);
+        text_fit(F_BOLD, S_SM, sg.x + u / 2, vcen(S_SM, y, rh - 2), lw - u / 2 - 2, mute ? FAINT : sel ? TEXT : DIM, g->name[i]);
+        if (mute) fill(sg.x + u / 2, y + rh / 2 - 1, lw - u, 1, FAINT);
         Col on = v->tr[i].type ? c : TRACKC[(i + 1) % 8];
         if (mute) on = mixc(BG, on, 0.35f);
         for (int k = 0; k < 16; k++) {
@@ -123,13 +146,11 @@ static void stage_particles(const GenView *g, Rect a, Col c) {
 /* HARMONY: the sounding chord as a shape on the circle of fifths, and the progression under it */
 static void stage_harmony(const GenView *g, Rect a, Col c) {
     const S4AMoodsView *v = &g->e.moods;
-    int u = g_lay.u, np = v->nprog > 16 ? 16 : v->nprog, cols = np > 5 ? (np + 1) / 2 : np ? np : 1, rows = np > 5 ? 2 : 1;
-    int card = rows == 2 ? u * 9 / 5 : u * 9 / 4, cards_y = a.y + a.h - card * rows - u / 2;
+    int u = g_lay.u, np = v->nprog > 16 ? 16 : v->nprog, cards_y = chord_card(a, 0, np).y;
     stage_title(a, c, g->title, g->info);
     Rect w = { a.x, a.y + u * 2, a.w, cards_y - a.y - u * 5 / 2 };
-    int side = w.w > w.h * 3 / 2;                  /* wide: the names go beside the circle */
-    float r = (side || w.h < w.w ? w.h : w.w) * 0.5f - u;
-    float cx = side ? w.x + u * 2 + r : w.x + w.w / 2.f, cy = w.y + w.h / 2.f, px[12], py[12];
+    float r = (w.h < w.w ? w.h : w.w) * 0.5f - u;
+    float cx = w.x + w.w / 2.f, cy = w.y + w.h / 2.f, px[12], py[12];
     int n = 0, on[12] = { 0 };
     for (int i = 0; i < v->ntones && v->has_chord; i++) on[v->tones[i] % 12] = 1;
     ring(cx, cy, r, 2, LINE2);
@@ -145,19 +166,14 @@ static void stage_harmony(const GenView *g, Rect a, Col c) {
         text_c(F_BOLD, S_SM, x, y - text_h(S_SM) / 2.f - 1, on[pc] ? BG : DIM, g->name[16 + pc]);
     }
     const char *sym = v->has_chord ? v->symbol : "--";
-    if (side) {
-        int tx = (int)(cx + r + u * 2), tw = w.x + w.w - tx - u / 2;
-        text_fit(F_BOLD, S_XL, tx, cy - text_h(S_XL), tw, TEXT, sym);
-        text_fit(F_BOLD, S_MD, tx, cy + u * 0.4f, tw, c, v->roman);
-    } else {
-        int in = (int)((r - u) * 1.7f), size = text_w(F_BOLD, S_XL, sym) <= in ? S_XL : S_MD;
-        text_c(F_BOLD, size, cx, cy - text_h(size) * 0.8f, TEXT, sym);
-        text_c(F_BOLD, S_MD, cx, cy + u * 0.6f, c, v->roman);
-    }
-    int cw = (a.w - u) / cols;
+    int in = (int)((r - u) * 1.7f), size = text_w(F_BOLD, S_XL, sym) <= in ? S_XL : S_MD;
+    float tw = text_w(F_BOLD, size, sym), rw = text_w(F_BOLD, S_MD, v->roman), pw = (tw > rw ? tw : rw) + u * 0.8f, py0 = cy - text_h(size) * 0.8f - u * 0.2f;
+    if (n) rbox((int)(cx - pw / 2), (int)py0, (int)pw, (int)(cy + u * 0.8f + text_h(S_MD) - py0), u / 4, alpha(PANEL, 215));       /* the shape's edges run right through here */
+    text_c(F_BOLD, size, cx, cy - text_h(size) * 0.8f, TEXT, sym);
+    text_c(F_BOLD, S_MD, cx, cy + u * 0.6f, c, v->roman);
     for (int i = 0; i < np; i++) {
         int now = i == v->ci;
-        Rect k = { a.x + u / 2 + i % cols * cw + 2, cards_y + i / cols * card, cw - 4, card - 3 };
+        Rect k = chord_card(a, i, np);
         rbox(k.x, k.y, k.w, k.h, 5, now ? c : LINE);
         text_pair(k, now ? BG : c, g->degree[i], TEXT, g->name[i]);
     }
@@ -220,7 +236,7 @@ static void stage_aleatoric(const GenView *g, Rect a, Col c) {
     int rows = (n + cols - 1) / cols, cw = (a.w - u) / cols, ch = gh / (rows ? rows : 1), d = best < u * 4 ? best : u * 4;
     stage_title(a, c, g->title, g->info);
     for (int i = 0; i < n; i++) {
-        int cx = a.x + u / 2 + i % cols * cw + cw / 2, x = cx - d / 2, y = top + i / cols * ch + (ch - d - th - 2) / 2, now = playing && i == v->pos;
+        int cx = row_x(a, i, n, cols, cw) + cw / 2, x = cx - d / 2, y = top + i / cols * ch + (ch - d - th - 2) / 2, now = playing && i == v->pos;
         if (now) rbox(x - 4, y - 4, d + 8, d + 8, 8, TEXT);
         if (!v->on[i]) { rbox(x, y, d, d, 6, now ? PANEL2 : mixc(BG, LINE, 0.6f)); continue; }
         rbox(x, y, d, d, 6, now ? c : mixc(BG, c, 0.30f + 0.5f * v->vel[i] / 127.f));
@@ -249,9 +265,13 @@ static void stage_breakbeat(const GenView *g, Rect a, Col c) {
         if (any) use[nu++] = l;
     }
     if (!nu) return;
-    int side = a.w > a.h * 5 / 4, lrows = side ? 0 : (nu + 2) / 3, lh = u * 3 / 2, area = a.h - u * 5 / 2 - lrows * lh;
-    float r0 = (!side && a.w - u < area ? a.w - u : area) * 0.5f, cx = side ? a.x + u + r0 : a.x + a.w / 2.f;
+    float iw[6], widest = 0;                       /* the names stand under the ring, in as few rows as they need */
+    for (int j = 0; j < nu; j++) { iw[j] = u * 3 / 2 + text_w(F_BOLD, S_SM, DRUM[use[j]]); if (iw[j] > widest) widest = iw[j]; }
+    int per = CLAMP((int)(a.w / (widest + u)), 1, nu), lrows = (nu + per - 1) / per, lh = u * 3 / 2, area = a.h - u * 5 / 2 - lrows * lh;
+    per = (nu + lrows - 1) / lrows;
+    float r0 = (a.w - u < area ? a.w - u : area) * 0.5f, cx = a.x + a.w / 2.f;
     float cy = a.y + u * 2 + area / 2.f, hub = r0 * 0.27f, band = (r0 - hub - 6) / nu, da = 6.2831853f / 16;
+    ring_x = cx; ring_y = cy; ring_r = r0;
     disc(cx, cy, r0, mixc(BG, LINE, 0.45f));
     if (cur >= 0) arc(cx, cy, r0, r0 - hub, cur % 16 * da - da / 2, cur % 16 * da + da / 2, alpha(TEXT, 60));
     for (int q = 0; q < 4; q++) {
@@ -267,11 +287,17 @@ static void stage_breakbeat(const GenView *g, Rect a, Col c) {
     char s[16];
     snprintf(s, sizeof s, "BAR %d/%d", bar + 1, v->n16 / 16);
     text_mid(S_SM, (Rect){ (int)(cx - hub), (int)(cy - u / 2), (int)(hub * 2), u }, BG, s);
-    int lx = side ? (int)(cx + r0 + u) : a.x + u / 2, ly = side ? a.y + u * 5 / 2 : a.y + a.h - lrows * lh - u / 4, lw = side ? a.x + a.w - lx : (a.w - u) / 3;
+    float x = 0;
     for (int j = 0; j < nu; j++) {
-        int x = side ? lx : lx + j % 3 * lw, y = side ? ly + j * lh : ly + j / 3 * lh, hit = cur >= 0 && v->hits[use[j]][cur % 64];
-        rbox(x, y, u, u, 4, hit ? TEXT : dc[use[j]]);
-        text_fit(F_BOLD, S_SM, x + u * 3 / 2, vcen(S_SM, y, u), lw - u * 3 / 2, hit ? TEXT : DIM, DRUM[use[j]]);
+        if (j % per == 0) {                        /* every row in the middle, by the width of its own words */
+            float row = -u;
+            for (int k = j; k < nu && k < j + per; k++) row += iw[k] + u;
+            x = cx - row / 2;
+        }
+        int y = a.y + a.h - lrows * lh - u / 4 + j / per * lh, hit = cur >= 0 && v->hits[use[j]][cur % 64];
+        rbox((int)x, y, u, u, 4, hit ? TEXT : dc[use[j]]);
+        text(F_BOLD, S_SM, x + u * 3 / 2, vcen(S_SM, y, u), hit ? TEXT : DIM, DRUM[use[j]]);
+        x += iw[j] + u;
     }
 }
 

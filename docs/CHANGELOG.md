@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2 (Dec 2026) - everything by touch and mouse
+
+- **Everything works by touch and with the mouse**, on every system and in the VST3: the tempo, the MIDI device, every
+  row of SETTINGS, the song, channels, octaves, latch, panic. A phone needs no gamepad any more.
+  - **EDIT** and **PROJECT** at the foot of the screen open what holding SELECT and START shows, and its lines are
+    buttons.
+  - Values have arrows beside them; held, they go on. The port's name on top opens MIDI OUT, a tap on the BPM taps it.
+  - A step is tapped on and off, dragged up or down for its note, sideways for its velocity.
+  - Several fingers play several pads. CHORD and BASS stay with a tap, or last as long as they are held.
+  - After a touch the buttons grow and say what they do; after a button of the pad the page is as it was.
+- **The pictures of the engines stand in the middle** in every shape of screen. BREAKBEAT and HARMONY hung at the left on
+  wide screens. The names of the drums are under the ring, the chord's name is inside the circle.
+- **Fixed: "empty the box"** in PARTICLES: all of them were back at once.
+- **Fixed:** PERFORM could read nonsense for the function of a chord that was played by hand in HARMONY, and crash; on
+  480x320 the words in the setting boxes lay on each other.
+
 ## 0.12 (Dec 2026) - daw4all's look, on every system
 
 - **It looks and handles like daw4all now.** The engine pages are daw4all's GEN screens: the engine on top, KNOBS, the

@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from lib import *
 
-IGNORE = ("pulse", "alive", "lives", "live")
+IGNORE = ("pulse", "alive", "lives", "live", "fn")
 
 
 def same(a, b, ignore=IGNORE):

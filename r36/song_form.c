@@ -18,7 +18,7 @@ static const SDef SDEF[NSECT] = {
     {"OUTRO",     (uint8_t)(BIT(TAB_BUBBLES) | BIT(TAB_TUNES)), 60},
 };
 
-static int f_idx, f_sel;
+static int f_idx, f_sel, f_top, f_free;    /* f_free: the list was dragged, and does not follow the chosen block */
 static uint32_t f_start;               /* the pulse where this block starts */
 static uint32_t f_end;                 /* the song is over at this pulse, 0 = not yet */
 static int f_run;
@@ -296,13 +296,15 @@ void form_hot(int code, int a, int b)
     if (code == HOT_DRIVE) { f_sel = clamp_sel(a); f_col = b - right_first() + 1; set_engine(f_sel, b); }
     ui_mark_dirty();
 }
+void form_scroll(int n) { f_top += n; f_free = 1; ui_mark_dirty(); }
 void form_wheel(int d) { f_sel = clamp_sel(f_sel - d); ui_mark_dirty(); }
 void form_hints(void)
 {
     if (f_col) { ui_hint("A", "engine on / off"); ui_hint("B", "back"); }
     else ui_hint("A", "play from here");
+    if (ui_touch()) ui_hint("Y", "add");                 /* the section has a dial too */
     ui_hint("X", "section");
-    ui_hint("Y", "add");
+    if (!ui_touch()) ui_hint("Y", "add");
     ui_hint("L2 R2", "bars");
 }
 void form_state(void)
@@ -340,7 +342,7 @@ static void block_row(Rect r, int i)
     char s[32];
     rbox(r.x, r.y, r.w, r.h, 5, sel ? PANEL2 : PANEL);
     fill(r.x, r.y + 3, 5, r.h - 6, c);
-    ui_hot(r, HOT_SONG, i, 0);
+    ui_hot(r, HOT_SONG, i, 1);
     if (cur) tri(r.x + u * 0.55f, r.y + r.h / 2.f - u * 0.35f, r.x + u * 0.55f, r.y + r.h / 2.f + u * 0.35f, r.x + u * 1.15f, r.y + r.h / 2.f, PLAYC);
     else { snprintf(s, sizeof s, "%d", i + 1); text(F_SEMI, S_SM, r.x + u * 0.55f, vcen(S_SM, r.y, r.h), DIM, s); }
     x = r.x + r.w - NENG * cw - u / 4;
@@ -363,7 +365,7 @@ static void block_row(Rect r, int i)
 void form_draw(Rect b)
 {
     static const char *const LAB[4] = {"BARS", "SECTION", "ENERGY", "LOOP"};
-    static int top;
+    static int seen;
     SongBlock *s = &CFG.song[clamp_sel(f_sel)];
     int u = g_lay.u, p = g_lay.pad, w = g_lay.W - 2 * p, cw = u * 6, y, h, kh;
     char v[32];
@@ -385,9 +387,11 @@ void form_draw(Rect b)
     if (show < 1) show = 1;
     strip(R(x + 2, y + 3, rw - 2, sh - 3));
     if (show > CFG.n_song) show = CFG.n_song;
-    if (f_sel < top) top = f_sel;
-    if (f_sel >= top + show) top = f_sel - show + 1;
-    top = CLAMP(top, 0, CFG.n_song - show);
+    if (f_sel != seen) f_free = 0;
+    seen = f_sel;
+    if (!f_free && f_sel < f_top) f_top = f_sel;
+    if (!f_free && f_sel >= f_top + show) f_top = f_sel - show + 1;
+    int top = f_top = CLAMP(f_top, 0, CFG.n_song - show);
     for (int i = 0; i < show; i++) block_row(R(x, ly + i * (rh + p), rw, rh), top + i);
     if (top + show < CFG.n_song || top > 0) {
         snprintf(v, sizeof v, "%d-%d of %d blocks", top + 1, top + show, CFG.n_song);

@@ -198,6 +198,26 @@ static void script_run(uint32_t now)
         else if (!strcmp(c->cmd, "stick")) { if (sscanf(c->arg, "%d:%f", &i, &v) == 2) pad_test_stick(i, v); }
         else if (!strcmp(c->cmd, "tab")) tabs_enter(atoi(c->arg));
         else if (!strcmp(c->cmd, "midi")) midi_test_bytes(c->arg);
+        else if (!strcmp(c->cmd, "touch") || !strcmp(c->cmd, "hold") || !strcmp(c->cmd, "mclick") || !strcmp(c->cmd, "drag")) {
+            int dx = 0, dy = 0, id = 1;                 /* touch=KNOB:2:0  hold=PERF:3:0@2 (finger 2)  drag=KNOB:2:0/0/-60 */
+            char *at = strchr(c->arg, '@'), *sl = strchr(c->arg, '/');
+            if (at) { id = atoi(at + 1); *at = 0; }
+            if (sl) { sscanf(sl, "/%d/%d", &dx, &dy); *sl = 0; }
+            if (!ui_test_find(c->arg, &x, &y)) r36_log("script: cannot do %s=%s", c->cmd, c->arg);
+            else if (c->cmd[0] == 'm') { ui_mouse_down(x, y); ui_mouse_move(x + dx, y + dy); ui_mouse_up(); }
+            else {
+                ui_finger(0, id, x, y);
+                for (i = 1; i <= 10 && c->cmd[0] == 'd'; i++) ui_finger(1, id, x + dx * i / 10, y + dy * i / 10);
+                if (c->cmd[0] != 'h') ui_finger(2, id, x + dx, y + dy);
+                ui_draw_all();                          /* the next command finds what is there now */
+            }
+        } else if (!strcmp(c->cmd, "lift")) ui_finger(2, atoi(c->arg) ? atoi(c->arg) : 1, 0, 0);
+        else if (!strcmp(c->cmd, "finger")) { PAD.ptr = atoi(c->arg); ui_draw_all(); }
+        else if (!strcmp(c->cmd, "hots")) { ui_draw_all(); ui_test_list(); }
+        else if (!strcmp(c->cmd, "ink")) { ui_draw_all(); ui_test_ink(); }
+        else if (!strcmp(c->cmd, "fdown") && sscanf(c->arg, "%d:%d:%d", &i, &x, &y) == 3) ui_finger(0, i, x, y);
+        else if (!strcmp(c->cmd, "fmove") && sscanf(c->arg, "%d:%d:%d", &i, &x, &y) == 3) ui_finger(1, i, x, y);
+        else if (!strcmp(c->cmd, "away")) ui_pointer_cancel();
         else if (!strcmp(c->cmd, "press") && sscanf(c->arg, "%d:%d", &x, &y) == 2) ui_mouse_down(x, y);
         else if (!strcmp(c->cmd, "move") && sscanf(c->arg, "%d:%d", &x, &y) == 2) ui_mouse_move(x, y);
         else if (!strcmp(c->cmd, "release")) ui_mouse_up();
@@ -220,6 +240,7 @@ static void to_canvas(int *x, int *y)
 static void all_quiet_and_saved(void)
 {
     tabs_panic();                                       /* held and latched pads, a held chord ... */
+    ui_pointer_cancel();
     clock_stop();                                       /* ... and what the engines owe: no note is left hanging */
     shell_autosave();
     shell_save_settings();
@@ -234,6 +255,7 @@ static void event(const SDL_Event *e, int handheld)
     case SDL_APP_DIDENTERFOREGROUND: ui_mark_dirty(); break;
     case SDL_WINDOWEVENT:
         if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) canvas_make();
+        if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) ui_pointer_cancel();
         ui_mark_dirty();
         break;
     case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET: ui_mark_dirty(); break;
@@ -243,13 +265,21 @@ static void event(const SDL_Event *e, int handheld)
         if (e->key.keysym.sym == SDLK_F11 && !handheld)
             SDL_SetWindowFullscreen(win, SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
         break;
-    case SDL_MOUSEBUTTONDOWN:                           /* a touch arrives here too, as SDL's mouse */
+    case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP: {
+        SDL_TouchDeviceType k = SDL_GetTouchDeviceType(e->tfinger.touchId);
+        if (k == SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE || k == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE) break;       /* a laptop's trackpad: that is the mouse */
+        ui_finger(e->type == SDL_FINGERDOWN ? 0 : e->type == SDL_FINGERMOTION ? 1 : 2, e->tfinger.fingerId, (int)(e->tfinger.x * CV.w), (int)(e->tfinger.y * CV.h));
+        break;
+    }
+    case SDL_MOUSEBUTTONDOWN:
         if (e->button.button != SDL_BUTTON_LEFT) break;
         x = e->button.x; y = e->button.y;
         to_canvas(&x, &y);
         ui_mouse_down(x, y);
         break;
-    case SDL_MOUSEMOTION: x = e->motion.x; y = e->motion.y; to_canvas(&x, &y); ui_mouse_move(x, y); break;
+    case SDL_MOUSEMOTION:
+        if (handheld && !PAD.ptr) break;                /* a handheld without a mouse may still speak of one */
+        x = e->motion.x; y = e->motion.y; to_canvas(&x, &y); ui_mouse_move(x, y); break;
     case SDL_MOUSEBUTTONUP: if (e->button.button == SDL_BUTTON_LEFT) ui_mouse_up(); break;
     case SDL_MOUSEWHEEL: SDL_GetMouseState(&x, &y); to_canvas(&x, &y); ui_wheel(x, y, e->wheel.y); break;
     default: break;
@@ -281,6 +311,8 @@ int main(int argc, char **argv)
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");      /* fingers are fingers, and the mouse is a mouse */
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
 #ifdef __ANDROID__
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");       /* Back is B (input.c) */
@@ -316,11 +348,11 @@ int main(int argc, char **argv)
     tabs_init();
     if (script) script_parse(script);
     ui_init();
+#ifdef __ANDROID__
+    if (!strcmp(pad_name(), "keyboard")) PAD.ptr = 2;   /* no gamepad: made for fingers from the first picture on */
+#endif
     r36_log("seq4all %s, data %s", R36_VERSION, R36_DATA);
     uint32_t t0 = r36_ms(), end = secs ? (uint32_t)atoi(secs) * 1000u : 0;
-#ifdef __ANDROID__
-    uint32_t told = 0;
-#endif
     shell_start();
     while (!R36_QUIT) {
         SDL_Event e;
@@ -331,12 +363,6 @@ int main(int argc, char **argv)
         now = r36_ms();
         if (script) script_run(now - t0);
         shell_lock();
-#ifdef __ANDROID__
-        if (told < 2 && now - t0 >= told * 1500u) {     /* twice: the splash screen covers half of the first */
-            told++;
-            if (!strcmp(pad_name(), "keyboard")) toast("CONNECT A GAMEPAD", "touch reaches only a part of it");
-        }
-#endif
         buttons();
         ui_step();
         shell_unlock();

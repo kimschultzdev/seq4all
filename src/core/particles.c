@@ -402,6 +402,7 @@ void particles_gravity(int g) { BC.grav = (int8_t)CLAMP(g, -100, 100); }
 void particles_clear(void)
 {
     for (int i = 0; i < NP; i++) pt[i].alive = 0;
+    BC.count = 0;                                    /* or they are all back with the next step */
 }
 void particles_remove_one(void)
 {

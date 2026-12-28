@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """seq4all on an Android device or VM: the release APK, a virtual gamepad, touch, and the test synth as its MIDI partner.
 usage: test_android.py <adb serial> <folder for pictures>   (both APKs installed: package.sh android, tests/build.sh)
+It also needs build/seq4all.test from this computer: that knows where everything is on a page of the same size.
 It clears seq4all's data on that device, and changes and restores the screen size."""
 import json
+import os
 import random
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -137,6 +140,51 @@ class Pad:
         self.p.wait(10)
 
 
+
+class Fingers:
+    """a touch screen for several fingers, made with uinput"""
+    def __init__(self):
+        self.p = subprocess.Popen(["adb", "-s", SERIAL, "shell", "uinput", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.send({"command": "register", "name": "Test Touch", "vid": 0x1234, "pid": 0x5678, "bus": "usb",
+                   "configuration": [{"type": 100, "data": [1, 3]}, {"type": 101, "data": [330]}, {"type": 103, "data": [47, 53, 54, 57]}, {"type": 110, "data": [1]}],
+                   "abs_info": [{"code": c, "info": {"value": 0, "minimum": 0, "maximum": m, "fuzz": 0, "flat": 0, "resolution": 0}} for c, m in ((47, 9), (53, w - 1), (54, h - 1), (57, 65535))]})
+        time.sleep(2.5)
+        self.n = 0
+
+    send = Pad.send
+    close = Pad.close
+
+    def down(self, slot, xy):
+        self.n += 1
+        self.send({"command": "inject", "events": [3, 47, slot, 3, 57, self.n, 3, 53, xy[0], 3, 54, xy[1], 1, 330, 1, 0, 0, 0]})
+
+    def up(self, slot, last=False):
+        self.send({"command": "inject", "events": [3, 47, slot, 3, 57, -1] + ([1, 330, 0] if last else []) + [0, 0, 0]})
+
+
+def spots(tab, *script):
+    """where everything is on that page for fingers, by the same program on this computer: {"KNOB:0:0": (x, y)}"""
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "port.conf").write_text("version=3\nkey=9\nscale=9\noctave=4\ncolour=1\n" + "".join(f"tab_on.{i}=1\n" for i in range(9)))
+        s = ",".join([f"50:finger=2,60:tab={tab}"] + [f"{120 + 60 * i}:{c}" for i, c in enumerate(script)] + ["600:hots", "700:quit"])
+        r = subprocess.run([HERE / "build/seq4all.test"], env=dict(os.environ, SDL_VIDEODRIVER="dummy", S4A_RES=f"{w}x{h}", S4A_DATA=d, S4A_SCRIPT=s, S4A_SECONDS="3"), capture_output=True, text=True, timeout=30)
+    out = {}
+    for x in next(l for l in r.stdout.splitlines() if l.startswith("hots ")).split()[2:]:
+        c, a, b, *q = x.split(":")
+        out[f"{c}:{a}:{b}"] = (int(q[0]) + int(q[2]) // 2, int(q[1]) + int(q[3]) // 2)
+    return out
+
+
+def touch(xy, ms=0, gap=0.35):
+    sh(f"input swipe {xy[0]} {xy[1]} {xy[0]} {xy[1]} {ms}" if ms else f"input tap {xy[0]} {xy[1]}")
+    time.sleep(gap)
+
+
+def drag(xy, dx, dy, ms=300):
+    sh(f"input swipe {xy[0]} {xy[1]} {xy[0] + dx} {xy[1] + dy} {ms}")
+    time.sleep(0.3)
+
+
 subprocess.run(["adb", "-s", SERIAL, "logcat", "-c"])
 sh(f"am force-stop {PK}; pm clear {PK}; am force-stop {TS}")
 cmd("clear")
@@ -146,16 +194,17 @@ w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
 w, h = max(w, h), min(w, h)
 
 # ---- touch
+P = spots(0)
+shot("1-no-gamepad")
 cmd("clear")
-sh(f"input swipe {w * 3 // 10} {h * 58 // 100} {w * 3 // 10} {h * 58 // 100} 300")
-time.sleep(0.4)
+touch(P["PERF:0:0"], 300)
 l = log()
 n = notes(l)
 check("a finger on the first pad plays A4 for as long as it is there", [m[2] for m in n] == [69] and not hanging(l) and 0.2 < [m for m in l if m[2] == 69 and m not in n][0][0] - n[0][0] < 0.6, l)
 cmd("clear")
-sh(f"input tap {int(w * 0.836)} {int(h * 0.034)}")
+touch(P["PLAY:0:0"])
 time.sleep(10)
-sh(f"input tap {int(w * 0.836)} {int(h * 0.034)}")
+touch(P["PLAY:0:0"])
 time.sleep(1)
 l = log()
 t = [m[0] * 1000 for m in l if m[1] == 0xF8]
@@ -168,6 +217,79 @@ print(f"  the same ticks as they reach the other app: {g2[0]:.1f}..{g2[-1]:.1f} 
 check("a tap on the square plays, another stops", len(g) > 300 and [m[1] for m in l if m[1] in (0xFA, 0xFC)] == [0xFA, 0xFC], [m for m in l if m[1] > 0xF8])
 check("the clock keeps time", g and abs(sum(g) / len(g) - 20.16) < 0.15 and off <= len(g) // 20, (sum(g) / max(1, len(g)), off))
 check("it plays notes, and closes them", len(notes(l)) > 30 and not hanging(l), hanging(l))
+
+# ---- fingers only: what 0.12 left to the gamepad
+def tempo():
+    cmd("clear")
+    touch(P["PLAY:0:0"])
+    time.sleep(2.5)
+    touch(P["PLAY:0:0"])
+    t = [m[0] for m in log() if m[1] == 0xF8]
+    return 60 / 24 * (len(t) - 3) / (t[-1] - t[2]) if len(t) > 20 else 0
+
+
+b0 = tempo()
+touch(P["BPM:1:0"], 2000)
+b1 = tempo()
+drag(P["TEMPO:0:0"], -h // 4, 0)
+b2 = tempo()
+check("the tempo: its arrow held makes it faster, a drag to the left slower", abs(b0 - 124) < 1 and b1 > b0 + 8 and b2 < b1 - 8, (b0, b1, b2))
+touch(P["MIDI:0:0"])
+shot("1-midi-out")
+S = spots(0, "touch=MIDI:0:0")
+touch(S["SETVAL:0:1"])
+home()
+c = conf()
+check("the port's name opens MIDI OUT, and an arrow chooses the device", c.get("tab") == "8" and c.get("midi_out_sel", "255") != "255", (c.get("tab"), c.get("midi_out_sel")))
+start(1.5)
+touch(S["SETVAL:0:-1"])
+touch(S["SETTAB:7:0"])
+T7 = spots(0, "touch=MIDI:0:0", "touch=SETTAB:7:0")
+touch(T7["SETDO:2:0"])
+touch(P["TAB:4:0"])
+E = spots(4, "touch=LAYER:1:0")
+touch(E["LAYER:1:0"])
+shot("1-edit")
+touch(E["BTN:0:0"])
+home()
+c = conf()
+check("the device is automatic again, and a theme is chosen", c.get("midi_out_sel", "255") == "255" and c.get("theme") == "2", (c.get("midi_out_sel"), c.get("theme")))
+check("EDIT switches the tab off", c.get("tab") == "4" and c.get("tab_on.4") == "0", (c.get("tab"), c.get("tab_on.4")))
+start(1.5)
+touch((w // 2, h // 2))
+home()
+check("a touch on the empty page turns it on", conf().get("tab_on.4") == "1", conf().get("tab_on.4"))
+start(1.5)
+touch(P["TAB:0:0"])
+many = Fingers()
+cmd("clear")
+for i, k in enumerate((0, 2, 4)):
+    many.down(i, P[f"PERF:{k}:0"])
+    time.sleep(0.15)
+time.sleep(0.3)
+three = hanging(log())
+many.up(1)
+time.sleep(0.3)
+two = hanging(log())
+many.up(0)
+many.up(2, True)
+time.sleep(0.3)
+l = log()
+check("three fingers hold three pads, and each lets go of its own", len(three) == 3 and len(two) == 2 and not hanging(l), (three, two, hanging(l)))
+cmd("clear")
+many.down(0, P["PERF:0:0"])
+many.down(1, P["PERF:3:0"])
+time.sleep(0.4)
+held = hanging(log())
+home()
+time.sleep(0.5)
+check("leaving the app under two fingers closes both notes", len(held) == 2 and not hanging(log()), (held, hanging(log())))
+many.up(0)
+many.up(1, True)
+many.close()
+time.sleep(1)
+sh(f"am force-stop {PK}; sed -i '/^theme/d' {DATA}/port.conf")
+start(3)
 
 # ---- a MIDI keyboard
 cmd("clear")

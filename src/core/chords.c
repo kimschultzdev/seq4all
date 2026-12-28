@@ -316,8 +316,12 @@ static void live_chord(const Chord *c, int on, int k)
         live_keys_chord[k] = (uint8_t)n;
         memcpy(voiced, v, sizeof v);
         nv = n;
-        cur = *c;
-        set_harmony(c);
+        cur = *c;                                    /* its name and function too: nobody has worked them out yet */
+        ChordInfo info;
+        chord_analyse(H.key, major_ctx(), c->root, c->q, c->bass, -1, &info);
+        cur.fn = info.fn;
+        memcpy(cur.roman, info.roman, sizeof cur.roman);
+        set_harmony(&cur);
     } else if (live_keys_chord[k]) {
         for (int i = 0; i < live_keys_chord[k]; i++) out_live_off(PART_CHORDS, key_notes[k][i]);
         live_keys_chord[k] = 0;

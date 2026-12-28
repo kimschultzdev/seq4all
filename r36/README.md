@@ -14,7 +14,7 @@ of its own. 720x720 is the reference screen; every other size gets its layout fr
 | `macOS-AppleSilicon.zip`, `macOS-Intel.zip` | macOS 11 or newer | CoreMIDI |
 | `Windows-x64.zip` | Windows 10 and 11 | WinMM |
 | `Linux-x86_64.tar.gz` | glibc 2.27 or newer, SDL2 | raw ALSA |
-| `Android.apk` | Android 8.0 or newer, with a gamepad | Android's MIDI service: USB, and other apps |
+| `Android.apk` | Android 8.0 or newer, by touch or with a gamepad | Android's MIDI service: USB, and other apps |
 | `Switch.nro` | Nintendo Switch homebrew | none, so no sound |
 | `VST3-macOS.zip`, `VST3-Windows-x64.zip`, `VST3-Linux-x86_64.zip` | a DAW | the DAW's tracks |
 
@@ -34,7 +34,8 @@ of its own. 720x720 is the reference screen; every other size gets its layout fr
 
 Each tile says ON, PLAYING or OFF from every page. L1 / R1 change tab, START plays and stops. **Hold SELECT** for the
 tab (on / off, channel, octave ...) or **hold START** for the project (tempo, song blocks, settings, panic ...), and a
-panel lists what every button does there. Everything else: [docs/BUTTONS.txt](docs/BUTTONS.txt).
+panel lists what every button does there. The mouse and fingers reach all of it: EDIT and PROJECT at the foot of the
+screen are those two layers. Everything else: [docs/BUTTONS.txt](docs/BUTTONS.txt).
 
 | SONG | PARTICLES | SETTINGS |
 | --- | --- | --- |
@@ -44,7 +45,7 @@ panel lists what every button does there. Everything else: [docs/BUTTONS.txt](do
 
 ## Android
 
-Connect a gamepad: touch plays the pads, dials, steps and switches, but does not reach the tempo or the MIDI port. A USB
+Everything works by touch; a gamepad works as on the handheld. A USB
 synth is found when it is plugged in (the phone needs USB OTG). To play a synth app on the same phone, choose **OTHER
 APPS** in SETTINGS > MIDI OUT and `seq4all` as the MIDI input in that app, then come back to seq4all: it plays only while
 it is on the screen. Files are in `Android/data/br.com.kimschultz.seq4all/files`.

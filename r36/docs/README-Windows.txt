@@ -18,7 +18,8 @@ CONTROLS
   3 4 = L3 R3, Enter = START, left Shift = SELECT, F11 full screen, Esc quit.
   IJKL and TFGH are the two sticks.
   A gamepad works by position: right = A, bottom = B, top = X, left = Y.
-  Mouse: click anything, drag a dial up and down.
+  Mouse and touch reach everything: click it, drag a dial up and down, use
+  the arrows beside a value. EDIT and PROJECT are at the foot of the window.
   Hold SELECT (this tab) or START (the project) to see what every button does.
   Full list: BUTTONS.txt
 

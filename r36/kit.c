@@ -12,7 +12,7 @@ void kit_layout(int w, int h)
     g_lay.W = w; g_lay.H = h; g_lay.u = u;
     g_lay.pad = u / 4 < 2 ? 2 : u / 4;
     g_lay.top_h = u * 2;
-    g_lay.hint_h = u * 8 / 5;
+    g_lay.hint_h = ui_touch() ? u * 3 : u * 8 / 5;
     g_lay.tabs = R(0, g_lay.top_h, w, g_lay.pad + u * 9 / 4 + 1);
     g_lay.body = R(0, g_lay.tabs.y + g_lay.tabs.h, w, h - g_lay.tabs.y - g_lay.tabs.h - g_lay.hint_h);
     g_size_px[S_SM] = u * 3 / 4 < 12 ? 12 : u * 3 / 4;
@@ -166,6 +166,40 @@ int axis_tag(int cx, int y, int axis, Col c)
         tri(mx, yb, mx - hd, yb - hd, mx + hd, yb - hd, c);
     }
     return w;
+}
+int chip_w(const char *btn, const char *what, int h)
+{
+    int u = g_lay.u, bw = (int)text_w(F_BOLD, S_SM, btn) + u / 2;
+    return (bw < h ? h : bw) + u / 5 + (int)text_w(F_SEMI, S_SM, what);
+}
+void key_box(Rect r, int lit, Col c) { rbox(r.x, r.y, r.w, r.h, g_lay.u / 4, lit ? c : LINE); }
+void arrow(Rect r, int dir, Col c)
+{
+    float s = g_lay.u * 0.32f, x = r.x + r.w / 2.f, y = r.y + r.h / 2.f;
+    tri(x - dir * s * 0.8f, y - s, x - dir * s * 0.8f, y + s, x + dir * s, y, c);
+}
+/* two arrows that end at `right`: less and more. Returns the x left of them */
+int arrows(int right, int y, int h, int code, int a)
+{
+    int u = g_lay.u, w = ui_touch() ? u * 3 : u * 2, m = ui_touch() ? 3 : h / 5;
+    for (int i = 1; i >= 0; i--) {
+        Rect r = R(right - (2 - i) * w + 2, y + m, w - 4, h - 2 * m);
+        key_box(r, 0, 0);
+        arrow(r, i ? 1 : -1, TEXT);
+        ui_hot(R(right - (2 - i) * w, y, w, h), code, a, i ? 1 : -1);
+    }
+    return right - 2 * w - u / 3;
+}
+/* a stick to pull with a finger or the mouse; `both` = up and down too */
+void draw_stick(Rect r, int i, int both, const char *name)
+{
+    float x = r.x + r.w / 2.f * (1 + ui_stick(i * 2)), y = r.y + r.h / 2.f * (1 - ui_stick(i * 2 + 1));
+    rbox(r.x, r.y, r.w, r.h, 5, mixc(BG, LINE, 0.7f));
+    hline(r.x + 4, r.y + r.h / 2, r.w - 8, LINE2);
+    if (both) vline(r.x + r.w / 2, r.y + 4, r.h - 8, LINE2);
+    text(F_SEMI, S_SM, r.x + 5, r.y + 2, DIM, name);
+    disc(CLAMP(x, r.x + 8.f, r.x + r.w - 8.f), CLAMP(y, r.y + 8.f, r.y + r.h - 8.f), g_lay.u * 0.38f, ACCENT);
+    ui_hot(r, HOT_STICK, i, both);
 }
 int hint_chip(int x, int y, int h, const char *btn, const char *what, Col c)
 {

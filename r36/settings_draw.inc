@@ -40,7 +40,8 @@ static void tab_row(int t, int y, int h)
     ui_hot(R(p, y, w, h), HOT_SETROW, t, K_SWITCH);
     text(F_BOLD, S_LG, p + u, vcen(S_LG, y, h), on ? TEXT : FAINT, tab_name(t));
     text_fit(F_BOLD, S_SM, p + w * 0.30f, vcen(S_SM, y, h), w * 0.24f, tab_live(t) ? PLAYC : on ? DIM : FAINT, tab_state(t));
-    text_fit(F_BOLD, S_MD, p + w * 0.56f, vcen(S_MD, y, h), w * 0.28f, on ? TEXT : FAINT, ch);
+    text_fit(F_BOLD, S_MD, p + w * (ui_pointing() ? 0.52f : 0.56f), vcen(S_MD, y, h), w * 0.28f, on ? TEXT : FAINT, ch);
+    if (ui_pointing() && tab_part(t) >= 0) arrows(p + w - sw - u, y, h, HOT_SETVAL, t);
     draw_switch(p + w - sw - u / 2, y + (h - sh) / 2, sw, sh, on, c);
     ui_hot(R(p + w - sw - u, y, sw + u, h), HOT_SETSW, t, 0);
 }
@@ -57,6 +58,20 @@ static void list_row(int i, int y, int h)
         ui_hot(R(right - sw - u / 2, y, sw + u, h), HOT_SETSW, i, 0);
         right -= sw + u;
     }
+    if (ui_pointing()) {
+        const char *do_[2];
+        row_does(i, do_);
+        for (int q = 1; q >= 0; q--) {
+            if (!do_[q]) continue;
+            int bw = (int)text_w(F_BOLD, S_SM, do_[q]) + u * 3 / 2, m = ui_touch() ? 3 : h / 5;
+            Rect r = R(right - bw, y + m, bw, h - 2 * m);
+            key_box(r, 0, 0);
+            text_mid(S_SM, r, TEXT, do_[q]);
+            ui_hot(R(r.x - 3, y, bw + 6, h), HOT_SETDO, i, q);
+            right -= bw + u / 3;
+        }
+        if (k == K_VALUE || cat == SG_PARTS) right = arrows(right, y, h, HOT_SETVAL, i);
+    }
     if (cat == SG_THEME)                                 /* each theme in its own colours */
         for (int t = TAB_SETTINGS - 1; t >= 0; t--) { right -= u * 5 / 4; rbox(right, y + h / 4, u, h / 2, 3, theme_accent(i, t)); }
     if (cat == SG_THEME) right -= u / 2;
@@ -70,7 +85,7 @@ static void list_row(int i, int y, int h)
 }
 void settings_draw(Rect b)
 {
-    int u = g_lay.u, p = g_lay.pad, W = g_lay.W, y = b.y + p, th = u * 2, tw = (W - 2 * p) / NSG, n = nrows(), h, rh, show;
+    int u = g_lay.u, p = g_lay.pad, W = g_lay.W, y = b.y + p, th = ui_touch() ? u * 5 / 2 : u * 2, tw = (W - 2 * p) / NSG, n = nrows(), h, rh, show;
     row = CLAMP(row, 0, n - 1);
     for (int i = 0; i < NSG; i++) {
         int x = p + i * tw, on = i == cat;
@@ -86,11 +101,11 @@ void settings_draw(Rect b)
         for (int i = 0; i < n; i++) tab_row(i, y + i * (rh + p), rh);
         return;
     }
-    rh = u * 21 / 10;
+    rh = ui_touch() ? u * 14 / 5 : u * 21 / 10;
     show = (h + p / 2) / (rh + p / 2);
     if (show > n) show = n;
-    if (row < top) top = row;
-    if (row >= top + show) top = row - show + 1;
+    if (!free_ && row < top) top = row;
+    if (!free_ && row >= top + show) top = row - show + 1;
     top = CLAMP(top, 0, n - show);
     for (int i = 0; i < show; i++) list_row(top + i, y + i * (rh + p / 2), rh);
     if (show < n) {                                      /* where in the list this is */

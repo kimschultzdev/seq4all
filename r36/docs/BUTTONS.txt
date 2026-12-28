@@ -164,7 +164,7 @@ To play the tabs by hand, without the arrangement, turn SONG off.
 Everything is saved by itself, and again when you quit.
 
 ====================================================================
-7. ON A COMPUTER
+7. KEYBOARD, MOUSE AND TOUCH
 ====================================================================
 
   arrows          D-pad            Enter or Space   START
@@ -180,8 +180,30 @@ Everything is saved by itself, and again when you quit.
   A gamepad works by position, like the handheld: right = A, bottom = B,
   top = X, left = Y.
 
-  Mouse and touch: click a tile, a switch, a trick, a step or a pad. Drag a
-  dial up and down, or turn the wheel over it.
+  MOUSE AND TOUCH reach everything the buttons do:
+
+    a tile, a switch,     press it
+    a trick, a pad
+    a dial                drag it up or to the right for more, or turn the
+                          wheel over it
+    the arrows            less and more; hold them to go on
+    the BPM               its arrows, a drag, or tap it in time
+    the clock on top      play / stop
+    the MIDI port's name  opens SETTINGS > MIDI OUT
+    EDIT, PROJECT         what holding SELECT or START shows. Press a line
+                          of the panel; press beside the panel to close it
+    a step                tap: on / off. Drag up or down: its note,
+                          sideways: its velocity
+    a track's name        choose it; again: mute
+    a long list           drag it
+    CHORD, BASS           tap: they stay on. Hold: until you let go. While
+                          one is on, two small sticks send the controllers
+    the picture           PARTICLES: drops one there. HARMONY: hold a chord.
+                          BREAKBEAT: plays that slice
+    a trick               its dials are on the left; "back to the knobs"
+                          gives the engine's dials back
+
+  Several fingers play several pads.
 
 ====================================================================
 8. WHAT CHANGED SINCE 0.11
@@ -203,6 +225,7 @@ Everything is saved by itself, and again when you quit.
   keys A B X Y                  now Z X S A
   MOODS, TUNES, DICE            are called HARMONY, MELODY, ALEATORIC
   BREAKBEAT                     is a tab again
+  mouse and touch               reach everything since 0.2
 
 ====================================================================
 9. WHEN SOMETHING IS WRONG

@@ -112,6 +112,7 @@ void tabs_enter(int t)
 {
     t = CLAMP(t, 0, NTABS - 1);
     if (t == current) return;
+    ui_page_changed();
     perform_release_all();
     eng_leave();
     if (t == TAB_SETTINGS) settings_from(current);
@@ -166,6 +167,11 @@ void tabs_knob(int k, int d)
     if (current == TAB_PERFORM) perform_knob(k, d);
     else if (current == TAB_SONG) form_knob(k, d);
     else if (tab_mode(current) >= 0) eng_knob(k, d);
+}
+void tabs_tap(int k)
+{
+    if (current == TAB_SONG && k == 3 && tab_on(current)) form_loop_toggle();
+    else if (tab_mode(current) >= 0) eng_tap(k);
 }
 void tabs_hot(int code, int a, int b, int mx, int my)
 {
