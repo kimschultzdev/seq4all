@@ -38,12 +38,13 @@ static void scan_nodes(void)
     n_nodes = 0;
     for (int c = 0; c < 8 && n_nodes < MAXNODES; c++)
         for (int d = 0; d < 4 && n_nodes < MAXNODES; d++) {
-            char p[64], nm[64];
+            char p[64], nm[48];
             snprintf(p, sizeof p, "/dev/snd/midiC%dD%d", c, d);
             if (access(p, F_OK) != 0) continue;
             snprintf(nodes[n_nodes].path, sizeof nodes[n_nodes].path, "%s", p);
-            snprintf(nm, sizeof nm, "%s%s", card_name(c, nm, sizeof nm), d ? " (2)" : "");
-            snprintf(nodes[n_nodes].name, sizeof nodes[n_nodes].name, "%s", nm);
+            card_name(c, nm, sizeof nm);                /* apart from the target: snprintf into its own source gives nothing */
+            if (d) snprintf(nodes[n_nodes].name, sizeof nodes[n_nodes].name, "%s (%d)", nm, d + 1);
+            else snprintf(nodes[n_nodes].name, sizeof nodes[n_nodes].name, "%s", nm);
             n_nodes++;
         }
     scan_ms = r36_ms() | 1u;

@@ -62,7 +62,7 @@ test-vst3:
 	for a in arm64 x86_64; do $(CC) -arch $$a -std=gnu11 -O1 -w -Ithird_party -o build/vst3/daw-$$a vst3/tests/daw.c -lm -lpthread && build/vst3/daw-$$a $(VST3BIN) || exit 1; done
 	$(CC) -std=gnu11 -O1 -w -Ithird_party -framework Cocoa -o build/vst3/window_mac vst3/tests/window_mac.m && build/vst3/window_mac $(VST3BIN) build/look
 
-build/seq4all.aarch64: $(LOCAL) $(CORE) $(HDR) Makefile
+build/seq4all.aarch64: $(LOCAL_LINUX) $(CORE) $(HDR) Makefile
 	@mkdir -p build
 	@test -n "$(ZIG)" || (echo "needs zig: pip3 install ziglang"; exit 1)
 	@test -f "$(CROSS)/lib/libSDL2.so" || ln -sf libSDL2-2.0.so.0 "$(CROSS)/lib/libSDL2.so"

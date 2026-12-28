@@ -28,6 +28,7 @@
 - **Fixed:** a tab that was only looked at could start its engine; quitting with a pad held or latched left the note on;
   a synth plugged into a Mac while another was open was not found; a note-on with velocity 0 now lets a mapped pad go;
   unplugging a second gamepad also dropped the first;
+  the MIDI port had no name on the handhelds and on Linux;
   on an IAC or loopMIDI bus the app followed its own clock and stood still; THRU sent nothing out; the tempo shown for
   an external clock was wrong; settings and projects are written to a second file first, so a crash or an empty battery cannot leave half a file.
 - **Buttons that moved:** panic is START + R3 (it was a tap on SELECT), STEPS mutes with X and solos with SELECT + X, SONG
