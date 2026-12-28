@@ -472,3 +472,15 @@ void out_release_part(int part)
     }
     pf_unlock(f);
 }
+/* STEPS queues 12 pulses early: an engine that stops on a bar line would still play the first beat after it */
+void out_cancel(int src, uint32_t from)
+{
+    uint32_t f = pf_lock();
+    for (int i = 0; i < NEV; i++) {
+        if (ev[i].state != 1 || ev[i].src != src || (ev[i].st & 0xF0) != 0x90 || (int32_t)(ev[i].at - from) < 0) continue;
+        for (int k = 0; k < NEV; k++)
+            if (ev[k].state == 1 && ev[k].inst == ev[i].inst && (ev[k].st & 0xF0) == 0x80) ev[k].state = 0;
+        ev[i].state = 0;
+    }
+    pf_unlock(f);
+}

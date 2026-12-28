@@ -980,7 +980,6 @@ void tabs_release(int p)
 }
 void tabs_frame(uint32_t dt, float lx, float ly, float rx, float ry)
 {
-    form_poll(dt);
     if (mouse_pad >= 0 && shell_now() >= mouse_pad_t) { if (!PF.latch) pf_release(mouse_pad); mouse_pad = -1; }
     if (mouse_mood >= 0 && shell_now() >= mouse_mood_t) { engine_key(M_MOODS, mouse_mood, 0); mouse_mood = -1; }
     now = shell_now();

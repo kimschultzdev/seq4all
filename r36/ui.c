@@ -333,15 +333,19 @@ void ui_init(void)
     overlay_help = 0;
     batt_ms = 0;
 }
-int ui_frame(void)
+void ui_step(void)
 {
     uint32_t now = r36_ms();
     uint32_t dt = last_frame ? now - last_frame : 16;
     if (dt > 100) dt = 100;
     last_frame = now;
+    tabs_frame(dt, PAD.lx, PAD.ly, PAD.rx, PAD.ry);
+}
+int ui_frame(void)
+{
+    uint32_t now = r36_ms();
     if (now - batt_ms > 5000 || !batt_ms) { batt = pf_battery(); batt_ms = now; }
     if (overlay_help != tabs_overlay()) { overlay_help = tabs_overlay(); dirty = 1; }
-    tabs_frame(dt, PAD.lx, PAD.ly, PAD.rx, PAD.ry);
     if (dirty) {
         layout_compute(CV.w, CV.h);
         ui_clear_hot();

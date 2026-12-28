@@ -19,8 +19,9 @@ static const SDef SDEF[NSECT] = {
 };
 
 static int f_idx, f_sel;
-static uint32_t f_pos, f_last;
-static int f_was;
+static uint32_t f_start;               /* the pulse where this block starts */
+static uint32_t f_end;                 /* the song is over at this pulse, 0 = not yet */
+static int f_run;
 
 static int right_first(void) { return TAB_STEPS; }
 static int right_last(void) { return TAB_DICE; }
@@ -51,7 +52,7 @@ int form_block_start(int i)
 static int bar_now(void)
 {
     int b = form_block_start(f_idx);
-    if (T.running) b += (int)(f_pos / PBAR);
+    if (T.running && f_run && (int32_t)(clock_now() - f_start) > 0) b += (int)((clock_now() - f_start) / PBAR);
     if (b < 1) b = 1;
     if (b > form_total_bars()) b = form_total_bars();
     return b;
@@ -70,9 +71,8 @@ void form_init(void)
         if (b->energy < 25) b->energy = def_energy(b->type);
     }
     f_idx = f_sel = 0;
-    f_pos = 0;
-    f_last = clock_now();
-    f_was = 0;
+    f_start = f_end = 0;
+    f_run = 0;
 }
 
 void form_apply(int idx)
@@ -88,49 +88,39 @@ void form_apply(int idx)
             if (mode < 0) continue;
             want = CFG.tab_on[t] && (b->tabs & BIT(t));
             if (want && t == TAB_BUBBLES && ENG[mode] && !ENG[mode]->running) particles_fill();
+            if (!want && ENG[mode] && ENG[mode]->running) out_cancel(ENG[mode]->src, clock_gen());
             shell_engine_force(mode, want ? 1 : 0);
         }
     }
     ui_mark_dirty();
 }
 
-void form_poll(uint32_t ms)
+/* The engines write their notes about 40 ms ahead. The block has to change in that same time: changed by the pulse
+ * that is sounding, the old block had already written the next block's first beat. */
+void form_transport(int running, uint32_t p)
 {
-    (void)ms;
-    if (!form_active()) { f_was = 0; return; }
-    if (!T.running) {
-        f_was = 0;
-        f_pos = 0;
-        f_last = clock_now();
-        return;
-    }
-    {
-        uint32_t now = clock_now();
-        uint32_t d;
-        if (!f_was) {
-            f_was = 1;
-            f_last = now;
-            f_pos = 0;
-            form_apply(f_idx);
-        }
-        d = now - f_last;
-        f_last = now;
-        if (d > 2u * PBAR) d = 2u * PBAR;          /* a long stall must not skip half the song */
-        f_pos += d;
-    }
-    for (int guard = 0; guard < 32; guard++) {
-        SongBlock *b = &CFG.song[f_idx];
-        uint32_t len = (uint32_t)(b->bars ? b->bars : 1) * PBAR;
-        if (f_pos < len) break;
-        f_pos -= len;
+    f_end = 0;
+    f_run = 0;
+    if (!running || !form_active()) return;
+    f_run = 1;
+    f_start = p;
+    form_apply(f_idx);
+}
+int form_pulse(uint32_t p)
+{
+    if (!form_active()) { f_run = 0; f_end = 0; return 0; }
+    if (f_end) return 1;
+    if (!f_run) { f_run = 1; f_start = p; form_apply(f_idx); }      /* SONG was switched on while playing */
+    for (int guard = 0; guard < 64; guard++) {
+        uint32_t len = (uint32_t)(CFG.song[f_idx].bars ? CFG.song[f_idx].bars : 1) * PBAR;
+        if ((int32_t)(p - f_start) < (int32_t)len) break;
+        f_start += len;
         if (f_idx + 1 >= CFG.n_song) {
             if (!CFG.song_loop) {
-                f_pos = 0;
-                clock_stop();
-                f_idx = f_sel = 0;
-                toast("SONG END", "");
-                ui_mark_dirty();
-                break;
+                for (int t = right_first(); t <= right_last(); t++)
+                    if (tab_mode(t) >= 0) out_cancel(ENG[tab_mode(t)]->src, p);
+                f_end = p;
+                return 1;
             }
             f_idx = 0;
         } else f_idx++;
@@ -138,17 +128,27 @@ void form_poll(uint32_t ms)
         form_apply(f_idx);
         toast("SECTION", SDEF[CFG.song[f_idx].type % NSECT].name);
     }
+    return 0;
+}
+void form_service(void)
+{
+    if (!f_end || !T.running || (int32_t)(clock_now() - f_end) < 0) return;
+    clock_stop();
+    f_idx = f_sel = 0;
+    toast("SONG END", "");
+    ui_mark_dirty();
 }
 
 void form_jump(int i)
 {
     f_idx = clamp_sel(i);
     f_sel = f_idx;
-    f_pos = 0;
-    f_last = clock_now();
-    form_apply(f_idx);
-    if (!T.running) clock_start();
-    f_was = T.running;
+    if (T.running) {
+        f_run = 1;
+        f_end = 0;
+        f_start = clock_gen();
+        form_apply(f_idx);
+    } else clock_start();
     toast("SKIP TO", SDEF[CFG.song[f_idx].type % NSECT].name);
     ui_mark_dirty();
 }

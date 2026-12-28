@@ -5,7 +5,7 @@
 #   make sd         copy it onto a card/SSD (SDCARD=...)
 #   make shots      the UI at 720x720 and other shapes, into shots/
 
-VERSION := 0.11
+VERSION := 0.12
 ROOT    := ..
 CORE    := $(filter-out $(ROOT)/src/core/app.c,$(wildcard $(ROOT)/src/core/*.c)) $(wildcard $(ROOT)/src/ui/*.c)
 UNAME := $(shell uname -s)

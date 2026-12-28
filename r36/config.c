@@ -196,12 +196,22 @@ static void cfg_migrate(void)
         if (CFG.song[i].energy < 25) CFG.song[i].energy = 0;   /* form_init fills the type's default */
     }
 }
-void cfg_save(void)
+static uint32_t save_at;
+void cfg_save(void) { save_at = r36_ms() | 1u; }
+static void cfg_write(void);
+void cfg_flush(int now)
 {
-    char path[1200];
+    if (!now && (!save_at || r36_ms() - save_at < 250u)) return;
+    save_at = 0;
+    cfg_write();
+}
+static void cfg_write(void)
+{
+    char path[1200], tmp[1210];
     FILE *f;
     snprintf(path, sizeof path, "%s/port.conf", R36_DATA);
-    f = fopen(path, "w");
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    f = fopen(tmp, "w");
     if (!f) { r36_log("cannot write %s", path); return; }
     fprintf(f, "# seq4all R36: written by SETTINGS > BUTTONS / MIDI (delete for the defaults)\nversion=2\n");
     fprintf(f, "tab=%d\nkey=%d\nscale=%d\noctave=%d\ncolour=%d\nvelocity=%d\nlatch=%d\ntheme=%d\n", CFG.tab, CFG.key, CFG.scale,
@@ -221,5 +231,6 @@ void cfg_save(void)
         fprintf(f, "%s%s:%d:%d:%d", i ? ";" : "", CFG.midi[i].type ? "cc" : "note",
                 CFG.midi[i].ch == 255 ? 0 : CFG.midi[i].ch + 1, CFG.midi[i].num, CFG.midi[i].act);
     fprintf(f, "\n");
-    fclose(f);
+    if (fclose(f) == 0) file_replace(tmp, path);
+    else r36_log("cannot write %s", path);
 }

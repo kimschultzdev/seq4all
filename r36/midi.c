@@ -238,13 +238,16 @@ static void midi_byte(uint8_t b)
         in_nd = 0;
     }
 }
+void midi_watch(void)
+{
+    if (!n_nodes || (out_fd < 0 && out_sel != -2) || (in_fd < 0 && in_sel != -2)) {
+        if (r36_ms() - scan_ms > 2000u) midi_rescan();
+    }
+}
 void midi_poll(void)
 {
     uint8_t buf[512];
     ssize_t n, i;
-    if (!n_nodes || (out_fd < 0 && out_sel != -2) || (in_fd < 0 && in_sel != -2)) {
-        if (r36_ms() - scan_ms > 2000u) midi_rescan();
-    }
     if (in_fd < 0) return;
     while ((n = read(in_fd, buf, sizeof buf)) > 0)
         for (i = 0; i < n; i++) midi_byte(buf[i]);

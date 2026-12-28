@@ -204,13 +204,16 @@ static void midi_byte(uint8_t b)
     in_d[in_nd++] = b;
     if (in_nd >= LEN[(in_st >> 4) & 7u]) { midi_message(in_st, in_d[0], in_nd > 1 ? in_d[1] : 0); in_nd = 0; }
 }
+void midi_watch(void)
+{
+    if ((!n_out && out_sel != -2) || (!n_in && in_sel != -2)) {
+        if (r36_ms() - scan_ms > 2000u) midi_rescan();
+    }
+}
 void midi_poll(void)
 {
     uint8_t b;
     int got;
-    if ((!n_out && out_sel != -2) || (!n_in && in_sel != -2)) {
-        if (r36_ms() - scan_ms > 2000u) midi_rescan();
-    }
     for (;;) {
         pthread_mutex_lock(&rb_mu);
         got = rb_head != rb_tail;

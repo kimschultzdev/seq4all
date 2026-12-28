@@ -11,6 +11,37 @@ uint32_t now_ms, frame_no;
 int cur_mode = M_HUB;
 Engine *ENG[NMODES] = {&E_STEPS, &E_BUBBLES, &E_MOODS, &E_TUNES, &E_SONG, &E_DICE, &E_BREAKS, 0};
 
+/* ------------------------------------------------------------------------------------------ lock and files --- */
+/* one recursive lock between the timing thread and the main one. Files are written without it: a slow card must
+ * never hold the clock. */
+static SDL_mutex *mu;
+static int main_has;                     /* the main thread is inside shell_lock() */
+uint32_t pf_lock(void) { if (mu) SDL_LockMutex(mu); return 0; }
+void pf_unlock(uint32_t f) { (void)f; if (mu) SDL_UnlockMutex(mu); }
+void shell_lock(void) { pf_lock(); main_has = 1; }
+void shell_unlock(void) { main_has = 0; pf_unlock(0); }
+static int io_begin(void) { int h = main_has; if (h) shell_unlock(); return h; }
+static void io_end(int h) { if (h) shell_lock(); }
+int file_replace(const char *tmp, const char *dst)
+{
+    if (rename(tmp, dst) == 0) return 0;
+    remove(dst);                         /* Windows and the Switch do not rename over a file */
+    return rename(tmp, dst);
+}
+static int file_write(const char *path, const void *p, int n)
+{
+    char tmp[1400];
+    int ok;
+    FILE *f;
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    f = fopen(tmp, "wb");
+    if (!f) return -1;
+    ok = n <= 0 || fwrite(p, 1, (size_t)n, f) == (size_t)n;
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) { remove(tmp); return -1; }
+    return file_replace(tmp, path);
+}
+
 /* ------------------------------------------------------------------------------------------------ the toast --- */
 static char toast_a[40], toast_b[48];
 static uint32_t toast_until;
@@ -71,6 +102,7 @@ int shell_mode(void) { return cur_mode; }
 
 void app_pulse(uint32_t p)
 {
+    if (form_pulse(p)) return;
     int q = app_launch_pulses();
     if (q == 0 || p % (uint32_t)q == 0)
         for (int m = 0; m < NMODES; m++)
@@ -92,6 +124,7 @@ void app_pulse(uint32_t p)
 }
 void app_transport(int running)
 {
+    form_transport(running, clock_gen());
     for (int m = 0; m < NMODES; m++) {
         Engine *e = ENG[m];
         if (!e) continue;
@@ -244,15 +277,17 @@ static int project_blob(uint8_t *b, int max)
 int shell_project_save(int slot)
 {
     uint8_t *b = (uint8_t *)s4a_band;
-    int n = project_blob(b, PROJ_BYTES);
+    int n, h, ok = 1;
     if (slot < 0 || slot >= NPROJ) return 0;
-    for (int k = 0; k < PROJ_OBJS; k++) {
-        int off = k * 3840, len = MIN(3840, n - off);
-        if (len <= 0) { pf_store_save(OBJ_PROJ0 + slot * PROJ_OBJS + k, b, 0); continue; }
-        if (pf_store_save(OBJ_PROJ0 + slot * PROJ_OBJS + k, b + off, len) != 0) { proj_has[slot] = -1; return 0; }
+    n = project_blob(b, PROJ_BYTES);
+    h = io_begin();
+    for (int k = 0; k < PROJ_OBJS && ok; k++) {
+        int off = k * 3840, len = CLAMP(n - off, 0, 3840);
+        ok = pf_store_save(OBJ_PROJ0 + slot * PROJ_OBJS + k, len ? b + off : b, len) == 0;
     }
-    proj_has[slot] = 1;
-    return 1;
+    io_end(h);
+    proj_has[slot] = (int8_t)(ok ? 1 : -1);
+    return ok;
 }
 static int project_read(int slot, uint8_t *b)
 {
@@ -297,16 +332,14 @@ int shell_project_load(int slot)
 }
 static int autosave_write(void)
 {
-    char p[1400];
+    char p[1200];
     uint8_t *b = (uint8_t *)s4a_band;
-    int n = project_blob(b, PROJ_BYTES);
-    FILE *f;
+    int n;
+    pf_lock();
+    n = project_blob(b, PROJ_BYTES);
+    pf_unlock(0);
     snprintf(p, sizeof p, "%s/" AUTOSAVE_FILE, R36_DATA);
-    f = fopen(p, "wb");
-    if (!f) return 0;
-    fwrite(b, 1, (size_t)n, f);
-    fclose(f);
-    return 1;
+    return file_write(p, b, n) == 0;
 }
 static int autosave_read(void)
 {
@@ -365,20 +398,13 @@ void pf_blit(int y, int h, const uint16_t *px)
     (void)y; (void)h; (void)px;
 }
 void pf_leds(uint32_t b, uint32_t k) { (void)b; (void)k; }
-uint32_t pf_lock(void) { return 0; }
-void pf_unlock(uint32_t f) { (void)f; }
 void pf_backlight(int level) { (void)level; }
 static void obj_path(char *p, size_t n, int obj) { snprintf(p, n, "%s/obj%02d.bin", R36_DATA, obj); }
 int pf_store_save(int obj, const void *p, int n)
 {
     char path[1200];
-    FILE *f;
     obj_path(path, sizeof path, obj);
-    f = fopen(path, "wb");
-    if (!f) return -1;
-    if (n > 0 && fwrite(p, 1, (size_t)n, f) != (size_t)n) { fclose(f); return -1; }
-    fclose(f);
-    return 0;
+    return file_write(path, p, n);
 }
 int pf_store_load(int obj, void *p, int max)
 {
@@ -480,12 +506,60 @@ void s4a_input(const Input *in)
     (void)in;
     now_ms = pf_ms();
     clock_service();
-    for (int m = 0; m < NMODES; m++)
-        if (ENG[m] && ENG[m]->bg) ENG[m]->bg(now_ms);
-    if (settings_dirty() && !T.running) settings_save();
+    form_service();
+    for (int m = 0; m < NMODES; m++) {
+        if (!ENG[m] || !ENG[m]->bg) continue;
+        int tab = tab_for_mode(m);          /* PARTICLES plays from here: its octave has to be set here too */
+        out_set_oct(tab >= 0 ? CFG.tab_oct[tab] * 12 : 0);
+        ENG[m]->bg(now_ms);
+        out_set_oct(0);
+    }
 }
 void s4a_loop(const Input *in) { s4a_input(in); }
-void shell_frame(void) { s4a_input(0); }
+
+/* The clock has a thread of its own. Up to 0.11 it ran between two frames, so a slow picture made the MIDI clock and
+ * the notes late. */
+static SDL_Thread *th;
+static SDL_atomic_t th_go;
+static int timing_main(void *u)
+{
+    uint64_t f = SDL_GetPerformanceFrequency(), from = SDL_GetPerformanceCounter(), done = 0;
+    (void)u;
+    if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL) != 0) SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+    while (SDL_AtomicGet(&th_go)) {
+        uint64_t due = (SDL_GetPerformanceCounter() - from) * 1000u / f;
+        if (due > done) {
+            if (due - done > 200) done = due - 200;      /* the machine was asleep: do not race through it */
+            pf_lock();
+            midi_poll();
+            for (; done < due; done++) clock_tick();
+            s4a_input(0);
+            pf_unlock(0);
+        }
+        SDL_Delay(1);
+    }
+    return 0;
+}
+void shell_start(void)
+{
+    if (th) return;
+    if (!mu) mu = SDL_CreateMutex();
+    SDL_AtomicSet(&th_go, 1);
+    th = SDL_CreateThread(timing_main, "timing", 0);
+    if (!th) r36_log("no timing thread: %s", SDL_GetError());
+}
+void shell_stop(void)
+{
+    if (!th) return;
+    SDL_AtomicSet(&th_go, 0);
+    SDL_WaitThread(th, 0);
+    th = 0;
+}
+void shell_flush(void)
+{
+    if (settings_dirty()) settings_save();
+    cfg_flush(0);
+}
 void shell_init(void)
 {
     s4a_init();
@@ -494,4 +568,3 @@ void shell_init(void)
     cur_mode = M_HUB;
 }
 void shell_save_settings(void) { settings_save(); }
-void shell_tick(void) { clock_tick(); }

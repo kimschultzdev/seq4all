@@ -23,7 +23,7 @@
 #include "s4a.h"
 #include "s4a_view.h"
 
-#define R36_VERSION "0.11"
+#define R36_VERSION "0.12"
 #define R36_NAME "SEQ4ALL"
 
 typedef uint32_t Col;
@@ -168,15 +168,20 @@ typedef struct {
 extern PortCfg CFG;
 void cfg_defaults(void);
 void cfg_load(void);
-void cfg_save(void);
+void cfg_save(void);                   /* asks for it; cfg_flush() writes, away from the timing lock */
+void cfg_flush(int now);
 int cfg_action(int p);                 /* the perform action of a physical button */
 void cfg_set_action(int p, int a);
 void cfg_reset_perf_map(void);
 
 /* -------------------------------------------------------------------------------------------------- shell --- */
 void shell_init(void);
-void shell_tick(void);                 /* 1 kHz */
-void shell_frame(void);                /* clock_service, physics, saves */
+void shell_start(void);                /* the timing thread: clock, engines, physics, MIDI in, every ms */
+void shell_stop(void);
+void shell_lock(void);                 /* the main thread, around anything that touches the engines */
+void shell_unlock(void);
+void shell_flush(void);                /* writes what changed; call it unlocked */
+int file_replace(const char *tmp, const char *dst);
 void shell_midi_in(uint8_t st, uint8_t d1, uint8_t d2, int port);
 void shell_enter_mode(int mode);
 void shell_feed(int mode, const Input *in, uint32_t pressed, uint32_t released, uint32_t kdown, uint32_t kup);
@@ -210,7 +215,8 @@ void shell_midi_cc(int part, int cc, int val);
 enum { MIDI_NOTE = 1, MIDI_CC = 2 };
 void midi_init(void);
 void midi_shutdown(void);
-void midi_poll(void);
+void midi_poll(void);                  /* read what came in (timing thread) */
+void midi_watch(void);                 /* look for devices that came or went (main thread) */
 void midi_out(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2);
 int midi_out_open(int idx);            /* -1 auto */
 int midi_in_open(int idx);
@@ -277,7 +283,9 @@ void tabs_overlay_draw(void);
 
 /* song_form.c: the form (blocks of bars), its timeline, and what it makes the right-hand tabs do */
 void form_init(void);
-void form_poll(uint32_t ms);
+void form_transport(int running, uint32_t p);
+int form_pulse(uint32_t p);            /* before the engines make pulse p; 1 = the song is over, make nothing */
+void form_service(void);
 void form_draw(Rect content);
 void form_press(int p);
 void form_frame(float lx, float ly, float rx, float ry);
@@ -304,6 +312,7 @@ const char *settings_tab_subtitle(void);
 
 /* ui.c: the chrome around the page, the toasts, and the gamepad */
 void ui_init(void);
+void ui_step(void);                    /* sticks and timers (locked) */
 int ui_frame(void);                    /* draws when due; 1 = present it */
 const char *tabs_hint(void);
 void ui_draw_all(void);

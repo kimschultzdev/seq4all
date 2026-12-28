@@ -177,6 +177,12 @@ static void script_run(uint32_t now)
     while (ci < ncmd && cmds[ci].t <= now) {
         Cmd *c = &cmds[ci++];
         int b = bname(c->arg);
+        if (!strcmp(c->cmd, "shot")) {       /* unlocked: a picture must not hold the clock */
+            ui_draw_all();
+            shot_png(c->arg);
+            continue;
+        }
+        shell_lock();
         if (!strcmp(c->cmd, "down") && b >= 0) pad_test_down(b);
         else if (!strcmp(c->cmd, "up") && b >= 0) pad_test_up(b);
         else if (!strcmp(c->cmd, "stick")) {
@@ -194,10 +200,8 @@ static void script_run(uint32_t now)
             int x, y;
             if (sscanf(c->arg, "%d:%d", &x, &y) == 2) ui_click(x, y);
         }
-        else if (!strcmp(c->cmd, "shot")) {
-            ui_draw_all();
-            shot_png(c->arg);
-        } else if (!strcmp(c->cmd, "quit")) R36_QUIT = 1;
+        else if (!strcmp(c->cmd, "quit")) R36_QUIT = 1;
+        shell_unlock();
     }
 }
 
@@ -243,7 +247,9 @@ int main(int argc, char **argv)
     r36_log("seq4all R36 %s, data %s, engine %s", R36_VERSION, R36_DATA, S4A_VERSION);
     t0 = r36_ms();
     {
-        uint32_t tick = t0, lastp = t0;
+        uint32_t lastp = t0;
+        int slow = getenv("S4A_SLOW") ? atoi(getenv("S4A_SLOW")) : 0;   /* tests: a picture that takes this many ms */
+        shell_start();
         uint32_t end = secs ? (uint32_t)atoi(secs) * 1000u : 0;
         while (!R36_QUIT) {
             SDL_Event e;
@@ -260,15 +266,17 @@ int main(int argc, char **argv)
                 else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
                     int ww = 0, wh = 0;
                     SDL_GetWindowSize(win, &ww, &wh);
+                    shell_lock();
                     ui_click(ww > 0 ? e.button.x * CV.w / ww : e.button.x,
                              wh > 0 ? e.button.y * CV.h / wh : e.button.y);
+                    shell_unlock();
                 }
                 pad_event(&e);
             }
-            pad_frame();
             uint32_t now = r36_ms();
-            if (now - tick > 200u) tick = now - 200u;
-            while (tick <= now) { shell_tick(); tick++; }
+            if (script) script_run(now);
+            shell_lock();
+            pad_frame();
             if (PAD.pressed || PAD.released) {
                 for (int p = 0; p < NPB; p++) {
                     if (PAD.pressed & BITP(p)) ui_press(p);
@@ -276,10 +284,12 @@ int main(int argc, char **argv)
                 }
                 PAD.pressed = PAD.released = 0;
             }
-            midi_poll();
-            shell_frame();
-            if (script) script_run(now);
+            midi_watch();
+            ui_step();
+            shell_unlock();
+            shell_flush();
             if (ui_frame()) {
+                if (slow) SDL_Delay((Uint32)slow);
                 SDL_UpdateTexture(tex, NULL, CV.px, CV.w * 4);
                 SDL_RenderClear(ren);
                 SDL_RenderCopy(ren, tex, NULL, NULL);
@@ -294,9 +304,11 @@ int main(int argc, char **argv)
         }
     }
     r36_log("quitting");
+    shell_stop();
+    clock_stop();                            /* no note is left hanging on the synths */
     shell_autosave();
     shell_save_settings();
-    cfg_save();
+    cfg_flush(1);
     midi_shutdown();
     pad_shutdown();
     draw_free();
