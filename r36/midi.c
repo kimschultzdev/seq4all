@@ -149,7 +149,7 @@ void midi_out(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2)
 void midi_watch(void)
 {
     if (!n_nodes || (out_fd < 0 && out_sel != -2) || (in_fd < 0 && in_sel != -2)) {
-        if (r36_ms() - scan_ms > 2000u) midi_rescan();
+        if ((int32_t)(r36_ms() - scan_ms) > 2000) midi_rescan();
     }
 }
 void midi_poll(void)

@@ -27,6 +27,13 @@ import time
 t = time.time()
 Run(["100:down=SELECT", "100:down=START"], secs=8)
 check("SELECT + START for a second quits", time.time() - t < 4, time.time() - t)
+s = Run(sum([[f"{100 + 57 * i}:down=SELECT", "down=START", f"{130 + 57 * i}:up=START", "up=SELECT"] for i in range(30)], []) + ["state"]).states
+check("SELECT + START for an instant never quits, nor starts the song", s and s[0]["quit"] == "0" and s[0]["play"] == "0", s)
+s = Run(["100:down=SELECT", "down=START", "900:state"], secs=8).states
+check("... nor for 0.8 of a second", s and s[0]["quit"] == "0", s)
+for how, go in {"a pad held": ["down=A"], "a pad latched": ["tap=L3", "tap=A"], "a chord pad held": ["down=L2", "down=A"], "a HARMONY chord held": ["tab=4", "tap=DOWN", "tap=A", "down=A"]}.items():
+    r = Run(["0:draw=1", *go, "400:quit=1"])
+    check(f"quitting with {how} closes its notes", r.notes() and not r.hanging(), (r.notes(), r.hanging()))
 t = time.time()
 Run(["100:down=START", "100:tap=X", "100:up=START", "200:tap=L2", "300:state", "300:tap=DOWN", "300:tap=DOWN", "300:tap=DOWN", "300:tap=DOWN", "300:tap=DOWN", "300:tap=DOWN", "400:tap=A"], secs=8)
 check("SETTINGS > ABOUT > QUIT quits", time.time() - t < 4, time.time() - t)

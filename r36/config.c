@@ -209,7 +209,7 @@ void cfg_save(void) { save_at = r36_ms() | 1u; }
 static void cfg_write(void);
 void cfg_flush(int now)
 {
-    if (!now && (!save_at || r36_ms() - save_at < 250u)) return;
+    if (!now && (!save_at || (int32_t)(r36_ms() - save_at) < 250)) return;
     save_at = 0;
     cfg_write();
 }

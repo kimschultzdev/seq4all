@@ -218,7 +218,7 @@ int ui_frame(void)
 {
     uint32_t t = r36_ms(), gap;
     int busy;
-    if (t - batt_ms > 5000u || !batt_ms) { batt = pf_battery(); batt_ms = t | 1u; }
+    if (!batt_ms || (int32_t)(t - batt_ms) > 5000) { batt = pf_battery(); batt_ms = t | 1u; }
     busy = T.running || (int32_t)(shell_toast_until() + 100u - t) > 0 || ui_layer() != LY_PLAIN || tab_mode(tabs_current()) == M_BUBBLES;
     gap = busy ? 33u : 500u;
     if (gap < draw_ms * 2) gap = draw_ms * 2;          /* a slow screen gets fewer pictures, never a busy CPU */

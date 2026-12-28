@@ -203,7 +203,7 @@ void ui_step(void)
     float ax[4] = {PAD.lx, PAD.ly, PAD.rx, PAD.ry};
     last_step = t;
     if (dt > 100) dt = 100;
-    if (quit_t && t - quit_t >= 1000u) { quit_t = 0; R36_QUIT = 1; }
+    if (quit_t && (int32_t)(t - quit_t) >= 1000) { quit_t = 0; R36_QUIT = 1; }
     for (int p = 0; p < NPB; p++)
         if (down[p] && !raw[p] && repeats(act_at[p]) && (int32_t)(t - rep_next[p]) >= 0 && layer_at[p] == ui_layer()) {
             rep_next[p] = t + 70;

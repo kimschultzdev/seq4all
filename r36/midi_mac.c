@@ -153,7 +153,7 @@ void midi_out(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2)
 
 void midi_watch(void)
 {
-    if (r36_ms() - scan_ms < 2000u) return;
+    if ((int32_t)(r36_ms() - scan_ms) < 2000) return;
     scan_ms = r36_ms() | 1u;
     if ((int)MIDIGetNumberOfDestinations() == n_out && (int)MIDIGetNumberOfSources() == n_in) return;
     int o = out_auto ? -1 : out_sel, i = in_auto ? -1 : in_sel;

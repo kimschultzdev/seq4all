@@ -305,7 +305,8 @@ int main(int argc, char **argv)
     }
     r36_log("quitting");
     shell_stop();
-    clock_stop();                                       /* no note is left hanging on the synths */
+    tabs_panic();                                       /* held and latched pads, a held chord ... */
+    clock_stop();                                       /* ... and what the engines owe: no note is left hanging */
     shell_autosave();
     shell_save_settings();
     cfg_flush(1);

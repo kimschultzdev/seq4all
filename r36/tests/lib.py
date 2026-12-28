@@ -43,6 +43,8 @@ class Run:
         log = data / "midi.log"
         e = dict(os.environ, SDL_VIDEODRIVER="dummy", S4A_RES="720x720", S4A_DATA=str(data), S4A_MIDI_LOG=str(log), S4A_TAP=str(tap),
                  S4A_SECONDS=str(max(secs, t // 1000) + 5), S4A_SCRIPT=",".join(steps))
+        if BIN.suffix in (".asan", ".tsan"):    # Homebrew's SDL2 loads SDL3 by a path these two break
+            e.update(DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/opt/sdl3/lib:/usr/lib", TSAN_OPTIONS="exitcode=66", UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1")
         e.update(env)
         r = subprocess.run([BIN], env=e, capture_output=True, text=True, errors="replace", timeout=secs + 60)
         self.data, self.err, self.code = data, r.stderr, r.returncode

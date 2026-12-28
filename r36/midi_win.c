@@ -85,7 +85,7 @@ void midi_sys_init(void) { scan(); midi_out_open(-1); midi_in_open(-1); }
 void midi_sys_shutdown(void) { out_close(); in_close(); }
 void midi_watch(void)
 {
-    if (r36_ms() - scan_ms < 2000u) return;
+    if ((int32_t)(r36_ms() - scan_ms) < 2000) return;
     scan_ms = r36_ms() | 1u;
     if ((int)midiOutGetNumDevs() == n_out && (int)midiInGetNumDevs() == n_in) return;
     int o = out_sel, i = in_sel;
