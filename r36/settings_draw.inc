@@ -23,7 +23,7 @@ void settings_state(void)
     int on = cat == SG_TABS ? tab_on(row) : 0;
     if (cat != SG_TABS) row_get(row, l, v, &on);
     else { snprintf(l, sizeof l, "%s", tab_name(row)); snprintf(v, sizeof v, "CH %d", tab_channel(row)); }
-    printf("|cat=%s|row=%d|label=%s|value=%s|switch=%d|theme=%d", CAT[cat], row, l, v, on, CFG.theme);
+    printf("|cat=%s|row=%d|label=%s|value=%s|switch=%d|theme=%d|contrast=%d", CAT[cat], row, l, v, on, CFG.theme, theme_contrast());
 }
 /* the approved switch list: name, state, channel, and a switch that says ON or OFF */
 static void tab_row(int t, int y, int h)

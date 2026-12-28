@@ -22,6 +22,8 @@
 #include <direct.h>
 #define EXPORT __declspec(dllexport)
 #define ENGINE_FILE "seq4all-engine.dll"
+#define SLASH "\\"                                     /* LoadLibrary takes no other */
+#define COPY "engine.dll"                              /* and to a name without a dot it adds .dll */
 typedef CRITICAL_SECTION Mutex;
 #define mutex_init(m) InitializeCriticalSection(m)
 #define mutex_free(m) DeleteCriticalSection(m)
@@ -45,6 +47,8 @@ typedef HMODULE Lib;
 #else
 #define ENGINE_FILE "seq4all-engine.so"
 #endif
+#define SLASH "/"
+#define COPY "engine"
 typedef pthread_mutex_t Mutex;
 #define mutex_init(m) pthread_mutex_init(m, 0)
 #define mutex_free(m) pthread_mutex_destroy(m)
@@ -138,7 +142,7 @@ static int new_dir(char *d, int n)
 static const char *const NAMED[] = {"port.conf", "autosave.bin"};
 #define NFILES (2 + 100)
 static void file_name(char *b, size_t n, int i) { if (i < 2) snprintf(b, n, "%s", NAMED[i]); else snprintf(b, n, "obj%02d.bin", i - 2); }
-static void path_of(char *b, size_t n, const Engine *en, const char *file) { snprintf(b, n, "%s/%s", en->dir, file); }
+static void path_of(char *b, size_t n, const Engine *en, const char *file) { snprintf(b, n, "%s" SLASH "%s", en->dir, file); }
 static void engine_free(Engine *en)
 {
     char f[800], nm[24];
@@ -146,7 +150,7 @@ static void engine_free(Engine *en)
     if (en->lib) lib_close(en->lib);
     if (en->dir[0]) {
         for (int i = 0; i < NFILES; i++) { file_name(nm, sizeof nm, i); path_of(f, sizeof f, en, nm); remove(f); }
-        path_of(f, sizeof f, en, "engine");
+        path_of(f, sizeof f, en, COPY);
         remove(f);
 #ifdef _WIN32
         _rmdir(en->dir);
@@ -159,7 +163,7 @@ static void engine_free(Engine *en)
 static int engine_load(Engine *en)                      /* the files of a state are already in en->dir */
 {
     char from[1100], to[800];
-    path_of(to, sizeof to, en, "engine");
+    path_of(to, sizeof to, en, COPY);
     if (!home(from, 1000)) return 0;
     strcat(from, ENGINE_FILE);
     if (!copy_file(from, to)) return 0;

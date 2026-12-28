@@ -9,8 +9,11 @@ Canvas CV;
 static uint32_t *cv_px;
 static int cv_w, cv_h;
 
+static void glyphs_free(void);
+static int gcount;
 void draw_init(int w, int h)
 {
+    if (gcount > 2000) glyphs_free();                   /* every window size brings letters of its own size */
     cv_w = w;
     cv_h = h;
     cv_px = (uint32_t *)realloc(cv_px, (size_t)w * (size_t)h * 4u);
@@ -18,7 +21,7 @@ void draw_init(int w, int h)
     CV.w = w;
     CV.h = h;
 }
-void draw_free(void) { free(cv_px); cv_px = 0; CV.px = 0; }
+void draw_free(void) { glyphs_free(); free(cv_px); cv_px = 0; CV.px = 0; }
 void draw_begin(void)
 {
     int n = cv_w * cv_h;
@@ -228,7 +231,6 @@ typedef struct Glyph {
 } Glyph;
 #define GHASH 2048
 static Glyph *gcache[GHASH];
-static int gcount;
 
 static unsigned ghash(int face, int size, int cp) { return ((unsigned)cp * 2654435761u + (unsigned)size * 97u + (unsigned)face * 7u) % GHASH; }
 
@@ -241,6 +243,12 @@ void font_load(void)                     /* the two faces are compiled in: no fi
         stbtt_GetFontVMetrics(&FI[i], &asc, &desc, &gap);
         g_px[i] = asc - desc;
     }
+}
+static void glyphs_free(void)
+{
+    for (int h = 0; h < GHASH; h++)
+        while (gcache[h]) { Glyph *g = gcache[h]; gcache[h] = g->next; free(g->bm); free(g); }
+    gcount = 0;
 }
 static Glyph *glyph_get(int face, int size, int cp)
 {

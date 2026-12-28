@@ -31,8 +31,9 @@ for cat, rows in ROWS.items():
         check(f"{cat} > {s[0]['label']}: left / right change it", len(set(v)) > 1 and all(x["row"] == str(row) for x in s), v)
 s = Run(at("PARTS", 7) + ["tap=A", "tab=2", "tap=START", "1500:tap=START"], conf(on=[2, 8]))
 check("a part switched off is silent", not s.notes(10), s.notes()[:3])
-s = Run(at("THEME") + ["state"] + ["tap=RIGHT", "state"] * 11, conf(theme=0)).states
-check("THEME: right tries the next theme at once", [x["theme"] for x in s] == [str(i) for i in range(12)], [x["theme"] for x in s])
+s = Run(at("THEME") + ["state"] + ["tap=RIGHT", "state"] * 13, conf(theme=0)).states
+check("THEME: right tries the next of the 13 themes at once, and stops at the last, GIRLY", [x["theme"] for x in s] == [str(i) for i in range(13)] + ["12"] and s[-1]["label"] == "GIRLY", [(x["theme"], x["label"]) for x in s])
+check("THEME: ON, PLAYING and OFF can be read on every tile of every theme (contrast 3 or more)", min(int(x["contrast"]) for x in s) >= 300, [(x["label"], x["contrast"]) for x in s])
 s = Run(at("BUTTONS", 0) + ["tap=RIGHT", "state"] + ["tap=DOWN"] * 12 + ["tap=A"] + ["tap=UP"] * 12 + ["state"]).states
 check("BUTTONS: the factory map comes back", s[0]["value"] != s[1]["value"] == "PAD 1", (s[0]["value"], s[1]["value"]))
 s = Run(at("MIDI IN", 3) + ["tap=A", "midi=B0 15 40", *["tap=DOWN"] * 9, "state", "tap=X", "state"]).states

@@ -240,9 +240,15 @@ static void event(const SDL_Event *e, int handheld)
     pad_event(e);
 }
 
+static const char *env_copy(const char *name)           /* Windows moves the environment while Direct3D starts */
+{
+    const char *v = getenv(name);
+    char *c = v ? (char *)malloc(strlen(v) + 1) : 0;
+    return c ? strcpy(c, v) : 0;
+}
 int main(int argc, char **argv)
 {
-    const char *res = getenv("S4A_RES"), *full = getenv("S4A_FULLSCREEN"), *secs = getenv("S4A_SECONDS"), *script = getenv("S4A_SCRIPT");
+    const char *res = env_copy("S4A_RES"), *full = env_copy("S4A_FULLSCREEN"), *secs = env_copy("S4A_SECONDS"), *script = env_copy("S4A_SCRIPT");
     int handheld = getenv("S4A_HANDHELD") != 0, fullscreen = full && atoi(full), w = 720, h = 720;
     int slow = getenv("S4A_SLOW") ? atoi(getenv("S4A_SLOW")) : 0;       /* tests: a picture that takes this many ms */
     SDL_DisplayMode dm;

@@ -99,6 +99,24 @@ int main(int c, char **a)
         CHECK(v[0].bounds.size.width == r.right && v[0].bounds.size.height == r.bottom, "it follows the DAW's size");
         turn(0.2);
         shot(v[0], [out stringByAppendingPathComponent:@"vst3-4-wide.png"]);
+        turn(2.2);                                                    /* messages fade */
+        NSData *before = shot(v[0], nil);
+        struct Steinberg_ViewRect big;
+        for (int i = 0; i < 70; i++) {                                /* someone drags the corner, on every tab */
+            big = (struct Steinberg_ViewRect){0, 0, 480 + i * 30, 400 + i * 24};
+            for (int t = 0; t < 9; t++) {
+                for (int k = 0; k < 2; k++) {
+                    NSEvent *q = [NSEvent keyEventWithType:k ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:w[0].windowNumber
+                                                   context:nil characters:@"w" charactersIgnoringModifiers:@"w" isARepeat:NO keyCode:13];
+                    if (k) [v[0] keyUp:q]; else [v[0] keyDown:q];
+                }
+                pv[0]->lpVtbl->onSize(pv[0], &big);                   /* draws at once */
+            }
+        }
+        pv[0]->lpVtbl->onSize(pv[0], &r);
+        turn(2.2);
+        NSData *after = shot(v[0], [out stringByAppendingPathComponent:@"vst3-5-after-70-sizes.png"]);
+        CHECK([after isEqualToData:before], "after 70 sizes on nine tabs every letter is still there");
         for (int n = 0; n < 5; n++) {                                 /* closed and opened again: it is where it was */
             CHECK(pv[1]->lpVtbl->removed(pv[1]) == 0 && w[1].contentView.subviews.count == 0, "it closes");
             pv[1]->lpVtbl->release(pv[1]);

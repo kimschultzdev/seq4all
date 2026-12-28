@@ -4,9 +4,10 @@
 
 - **It looks and handles like daw4all now.** The engine pages are daw4all's GEN screens: the engine on top, KNOBS, the
   PICTURE and eight TRICKS always in view. PERFORM, SONG and SETTINGS follow the same look, with daw4all's themes added
-  to the five of 0.11 (twelve in all).
+  to the five of 0.11 (thirteen in all).
 - **New tabs you can read.** Nine coloured tiles say **ON**, **PLAYING** or a red **OFF** from every page. SETTINGS > TABS
-  lists the same switches.
+  lists the same switches. Words on a colour keep their contrast in all thirteen themes; GIRLY and CLASSIC LIGHT got
+  slightly deeper colours for it.
 - **daw4all's button layers.** Hold SELECT for the tab, hold START for the project; a panel lists what every button does
   there. The keyboard uses daw4all's keys, and the hints name them.
 - **BREAKBEAT is a tab again**, with its own channel. MOODS, TUNES and DICE are called HARMONY, MELODY and ALEATORIC, as
@@ -14,13 +15,16 @@
 - **SONG:** each block says which engines it plays, and any of them can be switched per block.
 - **Windows, Linux x86_64, macOS on Intel and Nintendo Switch** join the handheld and Apple Silicon. A Switch has no MIDI
   for homebrew: the app runs there without sound. The Mac app is self-contained and needs no Homebrew.
+- **A VST3 instrument** for macOS, Windows and Linux: seq4all inside a DAW, on its play button, tempo and position. It
+  plays the synths on other tracks, SONG lies on the DAW's timeline, and everything is saved in the DAW's project.
 - **Fixed: the clock.** It ran between two pictures, so MIDI clock and notes came up to 20 ms early or late. It has its
   own thread now, and a slow picture no longer moves it.
 - **Fixed: SONG blocks** changed late: notes of the last block ran into the next one.
 - **Fixed: the octave of PARTICLES** hardly changed anything.
 - **Fixed:** a tab that was only looked at could start its engine; quitting with a pad held or latched left the note on;
   a synth plugged into a Mac while another was open was not found; a note-on with velocity 0 now lets a mapped pad go;
-  settings and projects are written to a second file first, so a crash or an empty battery cannot leave half a file.
+  on an IAC or loopMIDI bus the app followed its own clock and stood still; THRU sent nothing out; the tempo shown for
+  an external clock was wrong; settings and projects are written to a second file first, so a crash or an empty battery cannot leave half a file.
 - **Buttons that moved:** panic is START + R3 (it was a tap on SELECT), STEPS mutes with X and solos with SELECT + X, SONG
   changes bars with L2 / R2. The whole list: `r36/docs/BUTTONS.txt`, part 8.
 - `make -C r36 test` presses every button on every page and reads the MIDI back.

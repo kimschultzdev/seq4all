@@ -36,7 +36,7 @@ build/gen/fonts_data.h: tools/fonts.py $(wildcard assets/fonts/*.ttf)
 	@mkdir -p build/gen
 	$(PY) tools/fonts.py $@
 
-.PHONY: all host test aarch64 port sd shots clean check macos windows linux switch vst3 dist print-src print-cflags
+.PHONY: all host test test-vst3 aarch64 port sd shots clean check macos windows linux switch vst3 dist print-src print-cflags
 
 all: host
 
@@ -53,6 +53,14 @@ build/seq4all.test: $(LOCAL_BASE) tests/midi_log.c $(CORE) $(HDR) Makefile
 
 test: build/seq4all.test
 	$(PY) tests/run.py build/seq4all.test
+
+# the packaged Mac plug-in in a small DAW, on both chips, and its window (Linux and Windows: vst3/tests/window_*.c)
+VST3BIN := build/pkg/vst3/macos/seq4all.vst3/Contents/MacOS/seq4all
+test-vst3:
+	@test -f $(VST3BIN) || platform/package.sh vst3
+	@mkdir -p build/vst3 build/look
+	for a in arm64 x86_64; do $(CC) -arch $$a -std=gnu11 -O1 -w -Ithird_party -o build/vst3/daw-$$a vst3/tests/daw.c -lm -lpthread && build/vst3/daw-$$a $(VST3BIN) || exit 1; done
+	$(CC) -std=gnu11 -O1 -w -Ithird_party -framework Cocoa -o build/vst3/window_mac vst3/tests/window_mac.m && build/vst3/window_mac $(VST3BIN) build/look
 
 build/seq4all.aarch64: $(LOCAL) $(CORE) $(HDR) Makefile
 	@mkdir -p build

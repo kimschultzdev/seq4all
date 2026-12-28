@@ -19,7 +19,7 @@ void draw_switch(int x, int y, int w, int h, int on, Col c)
     rbox(x, y, w, h, h / 2, on ? c : LINE);
     if (!on) d_rrect_line(R(x, y, w, h), h / 2, LINE2, 255);
     disc(on ? x + w - h / 2.f : x + h / 2.f, y + h / 2.f, h / 2.f - 3, on ? BG : DIM);
-    text_c(F_BOLD, S_SM, on ? x + (w - h) / 2.f + 2 : x + h + (w - h) / 2.f - 2, vcen(S_SM, y, h), on ? BG : TEXT, on ? "ON" : "OFF");
+    text_c(F_BOLD, S_SM, on ? x + (w - h) / 2.f + 2 : x + h + (w - h) / 2.f - 2, vcen(S_SM, y, h), on ? theme_ink(c) : TEXT, on ? "ON" : "OFF");
 }
 /* the card on top of a page: its name, its switch and its state. Returns the y under it */
 int page_head(int t, int y, int sel, const char *title, const char *status)
@@ -93,9 +93,9 @@ static void draw_tabs(void)
         if (!on) frame(x, y, w, th, 1, LINE2);
         while (fs > 9 && d_textw(fs, tab_name(t), 1) > w - 8) fs--;
         g_size_px[S_SM] = fs;
-        text_c(F_BOLD, S_SM, x + w / 2.f, vcen(S_SM, set ? y : y + 2, set ? th : th / 2), set ? (cur ? TEXT : DIM) : on ? BG : FAINT, tab_name(t));
+        text_c(F_BOLD, S_SM, x + w / 2.f, vcen(S_SM, set ? y : y + 2, set ? th : th / 2), set ? (cur ? TEXT : DIM) : on ? theme_ink(tab_accent(t)) : FAINT, tab_name(t));
         g_size_px[S_SM] = keep;
-        if (!set) text_c(F_BOLD, S_SM, x + w / 2.f, vcen(S_SM, y + th / 2 - 1, th / 2), on ? BG : RECC, !on ? "OFF" : tab_live(t) ? "PLAYING" : "ON");
+        if (!set) text_c(F_BOLD, S_SM, x + w / 2.f, vcen(S_SM, y + th / 2 - 1, th / 2), on ? theme_ink(tab_accent(t)) : RECC, !on ? "OFF" : tab_live(t) ? "PLAYING" : "ON");
         if (cur) frame(x - 2, y - 2, w + 4, th + 4, 3, TEXT);
         ui_hot(R(x, y, w, th), HOT_TAB, t, 0);
     }

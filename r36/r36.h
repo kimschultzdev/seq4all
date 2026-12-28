@@ -108,6 +108,8 @@ int theme_count(void);
 const char *theme_name(int i);
 void theme_apply(int i);
 Col theme_accent(int theme, int tab);
+int theme_contrast(void);
+Col theme_ink(Col c);
 #define C_BG    (PAL.bg)
 #define C_BG2   (PAL.bg2)
 #define C_PANEL (PAL.panel)

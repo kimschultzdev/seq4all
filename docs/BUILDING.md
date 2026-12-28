@@ -16,14 +16,16 @@ The simulator is driven by environment variables: `S4A_SCRIPT="1500:tap=PLAY,400
 (how long), `S4A_DATA` (its saved data), `S4A_FUZZ=seed` (random input), `dump=path` in a script (the STEPS data).
 See `platform/sim/sim.c` and `tools/shots.sh` for the script commands.
 
-## The R36 Ultra (PortMaster)
+## The app: handheld, macOS, Windows, Linux, Switch, VST3
 
-The handheld port in `r36/` recompiles `src/core` with a new Linux front-end. From `r36/`:
+The app in `r36/` compiles `src/core` with a front-end of its own. From `r36/`:
 
 ```
 make host       # desktop build
 make aarch64    # R36 binary (zig cc, glibc 2.29, Cortex-A35; SDL2 from ../decks4all/cross)
 make port       # PortMaster zip in dist/
+make dist       # every package (macOS, Windows, Linux, Switch, VST3 too)
+make test       # every button on every page
 ```
 
 See [../r36/README.md](../r36/README.md).

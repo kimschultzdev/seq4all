@@ -129,6 +129,21 @@ static const OldDef OLD[] = {
 };
 #define NOLD ((int)(sizeof OLD / sizeof OLD[0]))
 
+/* how far apart two colours are to the eye: 1 the same, 21 black on white (WCAG) */
+static float light(Col c)
+{
+    float v[3];
+    for (int i = 0; i < 3; i++) { v[i] = (float)(c >> (16 - 8 * i) & 255) / 255.0f; v[i] = v[i] <= 0.04f ? v[i] / 12.92f : powf((v[i] + 0.055f) / 1.055f, 2.4f); }
+    return 0.2126f * v[0] + 0.7152f * v[1] + 0.0722f * v[2];
+}
+static float contrast(Col a, Col b) { float x = light(a), y = light(b); return x > y ? (x + 0.05f) / (y + 0.05f) : (y + 0.05f) / (x + 0.05f); }
+/* a colour that carries words: darker on a light theme, lighter on a dark one, until it can be read on every surface */
+static Col legible(const OldPal *o, Col c)
+{
+    Col k = c;
+    for (float f = 0.05f; f < 1.0f && (contrast(k, o->bg) < 3.3f || contrast(k, o->panel) < 3.3f || contrast(k, o->panel2) < 3.3f); f += 0.05f) k = mixc(c, light(o->bg) > 0.4f ? 0xFF000000u : o->text, f);
+    return k;
+}
 static Theme theme_make(int i)
 {
     Theme t;
@@ -141,7 +156,10 @@ static Theme theme_make(int i)
 #undef C
         return t;
     }
-    const OldPal *o = &OLD[i - NTHEMES].p;
+    OldPal pal = OLD[i - NTHEMES].p;
+    const OldPal *o = &pal;
+    for (int k = 0; k < 8; k++) pal.accent[k] = legible(o, pal.accent[k]);
+    pal.ok = legible(o, pal.ok); pal.warn = legible(o, pal.warn); pal.red = legible(o, pal.red);
     const Col tr[8] = {o->accent[0], o->accent[1], o->ok, o->accent[3], o->accent[2], o->accent[4], o->accent[6], o->accent[5]};
     t.bg = o->bg; t.panel = o->panel; t.panel2 = o->panel2; t.line = o->line; t.line2 = o->line2;
     t.text = o->text; t.dim = o->dim; t.faint = o->faint; t.accent = o->accent[0]; t.play = o->ok;
@@ -186,4 +204,12 @@ Col theme_accent(int theme, int tab)
 {
     Theme t = theme_make(theme < 0 || theme >= theme_count() ? 0 : theme);
     return tab_col(&t, tab);
+}
+Col theme_ink(Col c) { return contrast(c, g_theme.bg) >= 3.0f ? g_theme.bg : g_theme.text; }      /* for words on a colour */
+int theme_contrast(void)                                /* of the least readable tile, x100 */
+{
+    float low = 99;
+    for (int t = 0; t < TAB_SETTINGS; t++) { Col k = tab_col(&g_theme, t); float c = contrast(k, theme_ink(k)); if (c < low) low = c; }
+    if (contrast(g_theme.rec, g_theme.panel) < low) low = contrast(g_theme.rec, g_theme.panel);       /* OFF */
+    return (int)(low * 100);
 }
