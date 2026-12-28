@@ -23,6 +23,9 @@ static void on_crash(int sig)
 #else
 #define CATCH(s) (void)0
 #endif
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #ifdef _WIN32
 #include <direct.h>
 #define MKDIR(p) _mkdir(p)
@@ -40,9 +43,13 @@ void r36_log(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
+#ifdef __ANDROID__
+    __android_log_vprint(ANDROID_LOG_INFO, "seq4all", fmt, ap);
+#else
     fputs("[seq4all] ", stderr);
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
+#endif
     va_end(ap);
 }
 uint32_t r36_ms(void) { return SDL_GetTicks(); }
@@ -210,11 +217,21 @@ static void to_canvas(int *x, int *y)
     SDL_GetWindowSize(win, &w, &h);
     if (w > 0 && h > 0) { *x = *x * CV.w / w; *y = *y * CV.h / h; }
 }
+static void all_quiet_and_saved(void)
+{
+    tabs_panic();                                       /* held and latched pads, a held chord ... */
+    clock_stop();                                       /* ... and what the engines owe: no note is left hanging */
+    shell_autosave();
+    shell_save_settings();
+    cfg_flush(1);
+}
 static void event(const SDL_Event *e, int handheld)
 {
     int x, y;
     switch (e->type) {
     case SDL_QUIT: R36_QUIT = 1; break;
+    case SDL_APP_WILLENTERBACKGROUND: all_quiet_and_saved(); break;       /* Android freezes an app that is away, or ends it unasked */
+    case SDL_APP_DIDENTERFOREGROUND: ui_mark_dirty(); break;
     case SDL_WINDOWEVENT:
         if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) canvas_make();
         ui_mark_dirty();
@@ -257,10 +274,18 @@ int main(int argc, char **argv)
     handheld = 1;
 #endif
     CATCH(SIGSEGV); CATCH(SIGABRT);
+    /* Android may end main() and call it again in the same process (a new system font, a new theme): nothing is zero then */
+    R36_QUIT = 0;
+    win = 0; ren = 0; tex = 0;
+    cmds = 0; ncmd = ci = 0;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
+#ifdef __ANDROID__
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");       /* Back is B (input.c) */
+    SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");      /* tilting the phone must not move the sticks */
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
@@ -277,7 +302,15 @@ int main(int argc, char **argv)
     midi_init();
     shell_init();
     pad_init();
-    if (!window_make(w, h, fullscreen)) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "seq4all", SDL_GetError(), 0); SDL_Quit(); return 1; }
+    if (!window_make(w, h, fullscreen)) {
+#ifndef __ANDROID__                                     /* there it is the app being closed while it starts, and the box would wait for ever */
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "seq4all", SDL_GetError(), 0);
+#endif
+        midi_shutdown();
+        pad_shutdown();
+        SDL_Quit();
+        return 1;
+    }
     if (CFG.midi_out_sel != 255) midi_out_open(CFG.midi_out_sel == 254 ? -2 : CFG.midi_out_sel);
     if (CFG.midi_in_sel != 255) midi_in_open(CFG.midi_in_sel == 254 ? -2 : CFG.midi_in_sel);
     tabs_init();
@@ -285,6 +318,9 @@ int main(int argc, char **argv)
     ui_init();
     r36_log("seq4all %s, data %s", R36_VERSION, R36_DATA);
     uint32_t t0 = r36_ms(), end = secs ? (uint32_t)atoi(secs) * 1000u : 0;
+#ifdef __ANDROID__
+    uint32_t told = 0;
+#endif
     shell_start();
     while (!R36_QUIT) {
         SDL_Event e;
@@ -295,6 +331,12 @@ int main(int argc, char **argv)
         now = r36_ms();
         if (script) script_run(now - t0);
         shell_lock();
+#ifdef __ANDROID__
+        if (told < 2 && now - t0 >= told * 1500u) {     /* twice: the splash screen covers half of the first */
+            told++;
+            if (!strcmp(pad_name(), "keyboard")) toast("CONNECT A GAMEPAD", "touch reaches only a part of it");
+        }
+#endif
         buttons();
         ui_step();
         shell_unlock();
@@ -311,11 +353,7 @@ int main(int argc, char **argv)
     }
     r36_log("quitting");
     shell_stop();
-    tabs_panic();                                       /* held and latched pads, a held chord ... */
-    clock_stop();                                       /* ... and what the engines owe: no note is left hanging */
-    shell_autosave();
-    shell_save_settings();
-    cfg_flush(1);
+    all_quiet_and_saved();
     midi_shutdown();
     pad_shutdown();
     draw_free();

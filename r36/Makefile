@@ -2,7 +2,7 @@
 #   make host       desktop build     build/seq4all.host
 #   make aarch64    handheld binary   build/seq4all.aarch64   (zig cc, glibc 2.29, Cortex-A35, SDL2 from CROSS)
 #   make port       PortMaster zip    dist/seq4all-<v>-PortMaster.zip
-#   make macos | windows | linux | switch | vst3     the other downloads, into dist/ (platform/package.sh)
+#   make macos | windows | linux | switch | vst3 | android     the other downloads, into dist/ (platform/package.sh)
 #   make dist       all of them
 #   make test       every button, page, file and the clock, against a build that logs its MIDI
 #   make shots      the UI at 720x720 and other shapes, into shots/
@@ -36,7 +36,7 @@ build/gen/fonts_data.h: tools/fonts.py $(wildcard assets/fonts/*.ttf)
 	@mkdir -p build/gen
 	$(PY) tools/fonts.py $@
 
-.PHONY: all host test test-vst3 aarch64 port sd shots clean check macos windows linux switch vst3 dist print-src print-cflags
+.PHONY: all host test test-vst3 aarch64 port sd shots clean check macos windows linux switch vst3 android dist print-src print-cflags
 
 all: host
 
@@ -73,10 +73,10 @@ build/seq4all.aarch64: $(LOCAL) $(CORE) $(HDR) Makefile
 aarch64: build/seq4all.aarch64
 
 # the downloads. macos needs this to be a Mac; switch needs Docker
-macos windows linux switch vst3:
+macos windows linux switch vst3 android:
 	platform/package.sh $@
 
-dist: port macos windows linux switch vst3
+dist: port macos windows linux switch vst3 android
 
 print-src:
 	@echo $(LOCAL_BASE) $(CORE)

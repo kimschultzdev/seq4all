@@ -34,6 +34,7 @@ def art(size, scale=1.0, background=True):
 big = art(1024)
 big.resize((512, 512), Image.LANCZOS).convert("RGB").save(HERE / "seq4all.png", optimize=True)
 big.resize((256, 256), Image.LANCZOS).convert("RGB").save(HERE / "switch.jpg", quality=92)
+art(432, 0.56, False).save(HERE / "android-foreground.png", optimize=True)       # Android cuts its own shape out of the middle
 big.save(HERE / "seq4all.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
 with tempfile.TemporaryDirectory() as t:
     t = Path(t) / "seq4all.iconset"

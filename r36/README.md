@@ -14,6 +14,7 @@ of its own. 720x720 is the reference screen; every other size gets its layout fr
 | `macOS-AppleSilicon.zip`, `macOS-Intel.zip` | macOS 11 or newer | CoreMIDI |
 | `Windows-x64.zip` | Windows 10 and 11 | WinMM |
 | `Linux-x86_64.tar.gz` | glibc 2.27 or newer, SDL2 | raw ALSA |
+| `Android.apk` | Android 8.0 or newer, with a gamepad | Android's MIDI service: USB, and other apps |
 | `Switch.nro` | Nintendo Switch homebrew | none, so no sound |
 | `VST3-macOS.zip`, `VST3-Windows-x64.zip`, `VST3-Linux-x86_64.zip` | a DAW | the DAW's tracks |
 
@@ -41,6 +42,13 @@ panel lists what every button does there. Everything else: [docs/BUTTONS.txt](do
 
 ![themes](docs/img/themes.png)
 
+## Android
+
+Connect a gamepad: touch plays the pads, dials, steps and switches, but does not reach the tempo or the MIDI port. A USB
+synth is found when it is plugged in (the phone needs USB OTG). To play a synth app on the same phone, choose **OTHER
+APPS** in SETTINGS > MIDI OUT and `seq4all` as the MIDI input in that app, then come back to seq4all: it plays only while
+it is on the screen. Files are in `Android/data/br.com.kimschultz.seq4all/files`.
+
 ## Build
 
 ```
@@ -52,6 +60,7 @@ make windows    # Windows zip
 make linux      # Linux tar.gz
 make switch     # .nro (needs Docker and devkitPro's image)
 make vst3       # the three VST3 zips
+make android    # the APK (decks4all's Android tools, or ANDROID_TOOLS=folder; ANDROID_KEYSTORE=key)
 make dist       # all of them, into dist/
 ```
 
@@ -63,6 +72,7 @@ read-only snapshots for this UI (`../src/core/s4a_view.h`); the FM-1 build does 
 ```
 make test       # presses every button on every page, and reads the state and the MIDI back
 make test-vst3  # the Mac plug-in in a small DAW, and its window
+platform/android/tests/build.sh && platform/android/tests/test_android.py <adb serial> <folder>    # the APK on a device
 make shots      # every page as a picture, into shots/
 ```
 
@@ -84,13 +94,14 @@ make shots      # every page as a picture, into shots/
 | `perform.c`, `song_form.c`, `engine_tab.c`, `settings_tab.c` | the pages |
 | `engine_view.c`, `stage.inc` | an engine's knobs, tricks, settings and picture, from daw4all |
 | `midi_map.c` | MIDI in: parser, learned map, THRU, and dropping what comes back from a shared bus |
-| `midi.c`, `midi_mac.c`, `midi_win.c`, `midi_none.c` | the ports of each system |
+| `midi.c`, `midi_mac.c`, `midi_win.c`, `midi_android.c`, `midi_none.c` | the ports of each system |
 | `vst3/` | the plug-in: `engine.c` stands where `main.c` does, `plugin.c` is the VST3 side, `view_*` the windows |
 | `platform/` | packaging, icons, licences |
 
 ## Known limits
 
-- USB MIDI only, no Bluetooth.
+- USB MIDI only, no Bluetooth. On Android a Bluetooth synth works once another app has opened it.
+- The APK is signed with a debug key, and was tested on Android 17 in a virtual machine, not on a phone.
 - Nothing is notarised or signed with a paid certificate: macOS and Windows ask once before they run it.
 - The Switch build has never been confirmed on a console.
 - The VST3 has no parameters to automate, and only notes come in, no controllers.

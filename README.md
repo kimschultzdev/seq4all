@@ -9,7 +9,7 @@ Licence: GPL-3.0-or-later. Bug reports: Instagram **@kimschultz.jpg**.
 ## On handhelds, computers and in a DAW
 
 The same engine is also an app: for the **R36 Ultra** and other PortMaster handhelds, **macOS** (Apple Silicon and
-Intel), **Windows**, **Linux** and **Nintendo Switch** (without sound: homebrew has no MIDI there), and a **VST3**
+Intel), **Windows**, **Linux**, **Android** and **Nintendo Switch** (without sound: homebrew has no MIDI there), and a **VST3**
 instrument for a DAW. It looks and handles like [daw4all](https://github.com/kimschultzdev/daw4all): nine tabs that say
 ON, PLAYING or OFF, hold SELECT for the tab, hold START for the project. PERFORM turns the buttons into an instrument,
 SONG arranges the engines in blocks. The app is in `r36/`; see [r36/README.md](r36/README.md) and every button in

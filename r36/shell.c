@@ -3,6 +3,9 @@
  * shell: the seq4all engine's side of the port. It is the firmware's app.c without the FM-1's screen and panel:
  * the mode scheduler, the tricks, live keys, the project blobs, the store and the MIDI output. The engines
  * (src/core) are recompiled as they are; this file only gives them a Linux handheld to live on. */
+#ifdef __ANDROID__
+#include <sys/resource.h>
+#endif
 #if defined(__APPLE__) && !defined(S4A_PLUGIN)
 #define panic mach_panic                 /* the engine has a panic() too */
 #include <mach/mach.h>
@@ -414,6 +417,11 @@ void pf_usb_host(int on) { (void)on; }
 const char *pf_usb_host_name(void) { return ""; }
 int pf_battery(void)
 {
+#ifdef __ANDROID__
+    int pc = -1;                                        /* an app may not read /sys there */
+    SDL_PowerState ps = SDL_GetPowerInfo(0, &pc);
+    return ps == SDL_POWERSTATE_CHARGING || ps == SDL_POWERSTATE_CHARGED ? 4 : pc < 0 ? -1 : pc >= 80 ? 3 : pc >= 50 ? 2 : pc >= 20 ? 1 : 0;
+#endif
     static const char *const cap[] = {"/sys/class/power_supply/battery/capacity", "/sys/class/power_supply/BAT0/capacity"};
     for (int i = 0; i < 2; i++) {
         FILE *f = fopen(cap[i], "r");
@@ -514,6 +522,9 @@ static int timing_main(void *u)
     uint64_t f = SDL_GetPerformanceFrequency(), from = SDL_GetPerformanceCounter(), done = 0;
     (void)u;
     if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL) != 0) SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+#ifdef __ANDROID__
+    setpriority(PRIO_PROCESS, 0, -19);      /* what audio threads have there. SDL asks for something Android refuses */
+#endif
 #ifdef __APPLE__
     {   /* what a DAW's MIDI thread asks for: a busy Mac may not make the clock late */
         mach_timebase_info_data_t tb;

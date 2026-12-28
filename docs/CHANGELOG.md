@@ -17,6 +17,8 @@
   for homebrew: the app runs there without sound. The Mac app is self-contained and needs no Homebrew.
 - **A VST3 instrument** for macOS, Windows and Linux: seq4all inside a DAW, on its play button, tempo and position. It
   plays the synths on other tracks, SONG lies on the DAW's timeline, and everything is saved in the DAW's project.
+- **Android**, 8.0 or newer, with a gamepad: it plays USB synths, and synth apps on the same phone. Leaving the app stops
+  the song and saves.
 - **Fixed: the clock.** It ran between two pictures, so MIDI clock and notes came up to 20 ms early or late. It has its
   own thread now, and a slow picture no longer moves it.
 - **Fixed: SONG blocks** changed late: notes of the last block ran into the next one.
@@ -25,6 +27,7 @@
   labels now, as in daw4all.
 - **Fixed:** a tab that was only looked at could start its engine; quitting with a pad held or latched left the note on;
   a synth plugged into a Mac while another was open was not found; a note-on with velocity 0 now lets a mapped pad go;
+  unplugging a second gamepad also dropped the first;
   on an IAC or loopMIDI bus the app followed its own clock and stood still; THRU sent nothing out; the tempo shown for
   an external clock was wrong; settings and projects are written to a second file first, so a crash or an empty battery cannot leave half a file.
 - **Buttons that moved:** panic is START + R3 (it was a tap on SELECT), STEPS mutes with X and solos with SELECT + X, SONG

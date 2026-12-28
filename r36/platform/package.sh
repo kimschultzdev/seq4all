@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build and pack a download into dist/: platform/package.sh macos|windows|linux|switch|vst3
+# Build and pack a download into dist/: platform/package.sh macos|windows|linux|switch|vst3|android
 # (the handheld's is `make port`). Everything it makes stays in build/ and dist/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -191,5 +191,56 @@ vst3)
     $ZIG cc -target x86_64-linux-gnu.2.27 -shared -s -Wl,-Bsymbolic -o "$d/seq4all.so" $s/plugin.o $s/view_x11.o -L$s -lX11 -ldl -lpthread
     finish "$P/linux" Linux-x86_64
     ;;
-*) echo "usage: $0 macos|windows|linux|switch|vst3"; exit 2 ;;
+android)
+    # The tools (NDK r27d, SDK 35, JDK 17, SDL2's source) are decks4all's: platform/android/prepare.sh there downloads them.
+    # Android updates an installed app only from the same key, so keep $ANDROID_KEYSTORE.
+    A=$(cd "${ANDROID_TOOLS:-$SISTER/build/android}" && pwd)
+    KEY=${ANDROID_KEYSTORE:-$A/debug.jks}
+    [ -f "$KEY" ] || { echo "no signing key: $KEY"; exit 1; }
+    IFS=. read -r major minor patch <<< "$V"
+    W=$PWD/$P
+    mkdir -p "$W/apk/assets" "$W/res/drawable" "$W/java" "$W/classes" "$W/tmp"
+    export TMPDIR="$W/tmp" JAVA_HOME="$A/amazon-corretto-17.jdk/Contents/Home"
+    export PATH="$JAVA_HOME/bin:$A/android-15:$PATH"
+    jar="$A/android-35/android.jar"
+    bin="$A/android-ndk-r27d/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+    for abi in ${ABIS:-arm64-v8a x86_64}; do
+        sdl=build/sdl-android-$abi
+        if [ ! -f "$sdl/libSDL2.so" ]; then
+            cmake -S "$A/$SDL" -B "$sdl" -DCMAKE_TOOLCHAIN_FILE="$A/android-ndk-r27d/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$abi" \
+                -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF \
+                -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+            cmake --build "$sdl" --target SDL2 -j6
+        fi
+        cpu=$([ "$abi" = arm64-v8a ] && echo aarch64 || echo x86_64)
+        mkdir -p "$W/apk/lib/$abi"
+        # shellcheck disable=SC2086
+        "$bin/$cpu-linux-android26-clang" $CF -fPIC -shared -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-soname,libmain.so \
+            -I"$sdl/include-config-release/SDL2" -I"$sdl/include" -I"$sdl/include/SDL2" -o "$W/apk/lib/$abi/libmain.so" $SRC midi_android.c -L"$sdl" -lSDL2 -llog -landroid -lm
+        cp "$sdl/libSDL2.so" "$W/apk/lib/$abi/"
+        "$bin/llvm-strip" --strip-unneeded "$W/apk/lib/$abi/"*.so
+    done
+    contents "$W/apk/assets"
+    cp -R platform/android/res/. "$W/res/"
+    cp platform/icons/android-foreground.png "$W/res/drawable/icon_foreground.png"
+    find "$W" -name '.*' -type f -delete
+    aapt2 compile --dir "$W/res" -o "$W/res.zip"
+    aapt2 link -I "$jar" --manifest platform/android/AndroidManifest.xml --version-code $((major * 10000 + minor * 100 + ${patch:-0})) --version-name "$V" -o "$W/base.apk" "$W/res.zip"
+    cp "$A/$SDL/android-project/app/src/main/java/org/libsdl/app/"*.java "$W/java/"
+    # Android 14 wants to be told whether other apps may send to a receiver
+    sed -i.bak 's/mContext.registerReceiver(mUsbBroadcast, filter);/if (android.os.Build.VERSION.SDK_INT >= 33) mContext.registerReceiver(mUsbBroadcast, filter, android.content.Context.RECEIVER_NOT_EXPORTED); else mContext.registerReceiver(mUsbBroadcast, filter);/' "$W/java/HIDDeviceManager.java"
+    grep -q RECEIVER_NOT_EXPORTED "$W/java/HIDDeviceManager.java"
+    javac -nowarn -encoding UTF-8 --release 8 -classpath "$jar" -d "$W/classes" "$W/java/"*.java platform/android/*.java
+    jar cf "$W/app.jar" -C "$W/classes" .
+    d8 --min-api 26 --lib "$jar" --output "$W/apk" "$W/app.jar"
+    (cd "$W/apk" && zip -qrX ../base.apk classes.dex lib assets)
+    zipalign -P 16 -f 4 "$W/base.apk" "$W/aligned.apk"
+    out="dist/seq4all-$V-Android.apk"
+    apksigner sign --ks "$KEY" --ks-pass "pass:${ANDROID_KEYSTORE_PASS:-android}" --out "$out" "$W/aligned.apk"
+    rm -f "$out.idsig"
+    apksigner verify --print-certs "$out" | head -3
+    zipalign -P 16 -c 4 "$out"
+    echo "$out"
+    ;;
+*) echo "usage: $0 macos|windows|linux|switch|vst3|android"; exit 2 ;;
 esac
