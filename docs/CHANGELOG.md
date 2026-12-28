@@ -20,7 +20,9 @@
 - **Fixed: the clock.** It ran between two pictures, so MIDI clock and notes came up to 20 ms early or late. It has its
   own thread now, and a slow picture no longer moves it.
 - **Fixed: SONG blocks** changed late: notes of the last block ran into the next one.
-- **Fixed: the octave of PARTICLES** hardly changed anything.
+- **Fixed: the octave of PARTICLES** hardly changed anything. An octave set in 0.11 goes back to 0, so nothing jumps.
+- **Fixed: A and B, X and Y were swapped** on the R36 when the firmware gives no button map of its own. They follow the
+  labels now, as in daw4all.
 - **Fixed:** a tab that was only looked at could start its engine; quitting with a pad held or latched left the note on;
   a synth plugged into a Mac while another was open was not found; a note-on with velocity 0 now lets a mapped pad go;
   on an IAC or loopMIDI bus the app followed its own clock and stood still; THRU sent nothing out; the tempo shown for

@@ -193,6 +193,7 @@ static void cfg_migrate(void)
         CFG.tab_on[TAB_BREAKS] = CFG.tab_on[TAB_SETTINGS] = 1;
         CFG.tab_oct[TAB_BREAKS] = 0;
         if (CFG.theme > 0 && CFG.theme < 5) CFG.theme = (uint8_t)(CFG.theme + 8);
+        CFG.tab_oct[TAB_BUBBLES] = 0;      /* it was hardly heard before 0.12: +3 is now three octaves up */
         CFG.version = 3;
     }
     if (CFG.tab >= NTABS) CFG.tab = TAB_PERFORM;

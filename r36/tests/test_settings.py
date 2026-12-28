@@ -52,6 +52,10 @@ for tab, want in ((7, "8"), (6, "6"), (0, "0")):
     check(f"a 0.11 file that was on tab {tab} opens on the same page", saved(Run([], V2.format(tab, 0)))["tab"] == want)
 c = saved(Run([], V2.format(0, 0)))
 check("a 0.11 file keeps its switches and its song", [c[f"tab_on.{i}"] for i in range(9)] == list("101110111") and c["song.0"] == "4,8,124,150", c)
+c = saved(Run([], V2.format(0, 0) + "tab_oct.3=3\ntab_oct.4=2\ntab_oct.5=-1\n"))
+check("a 0.11 file keeps its octaves, but not the one of PARTICLES, which did nothing then", [c.get(f"tab_oct.{i}", "0") for i in (3, 4, 5)] == ["0", "2", "-1"], c)
+c = saved(Run([], conf() + "tab_oct.3=3\n"))
+check("a 0.12 file keeps the octave of PARTICLES", c.get("tab_oct.3") == "3", c)
 JUNK = random.Random(5).randbytes(4000).decode("latin-1")
 for name, text in {"empty": "", "random bytes": JUNK, "huge numbers": conf(tab=99999, key=-7, scale=4000, octave=99, colour=-3, velocity=9999, theme=250),
                    "too many blocks": "version=3\nnsong=900\n" + "".join(f"song.{i}=99,-4,9999,-1\n" for i in range(60)),
