@@ -16,7 +16,42 @@ void midi_learn_start(void) { armed = 1; }
 void midi_learn_stop(void) { armed = 0; }
 int midi_learn_armed(void) { return armed; }
 
-static void message(uint8_t s, uint8_t a, uint8_t b)
+/* What comes back. An IAC bus, loopMIDI, or a DAW that passes MIDI on returns what the app sends: it would follow its own
+ * clock and stand still, play its own pads, and with THRU never stop. So what was just sent is remembered, and dropped when
+ * it returns. A clock that keeps coming back is not listened to until another start; a real master on the same bus is. */
+static struct { uint8_t s, a, b, used, answer; uint32_t ms; } out_[64];
+static int out_n, echo, streak, inside;
+void midi_sent(uint8_t s, uint8_t a, uint8_t b)
+{
+    int i = out_n++ & 63;
+    out_[i].s = s; out_[i].a = a; out_[i].b = b;
+    out_[i].used = 0;
+    out_[i].answer = (uint8_t)inside;                   /* sent because of something that came in: a DAW pressed play */
+    out_[i].ms = r36_ms();
+}
+static int mine(uint8_t s, uint8_t a, uint8_t b, uint32_t within)      /* 1 = ours, 2 = ours, an answer */
+{
+    uint32_t now = r36_ms();
+    for (int i = 0; i < 64; i++)
+        if (!out_[i].used && out_[i].s == s && out_[i].a == a && out_[i].b == b && now - out_[i].ms <= within && out_n > i) {
+            out_[i].used = 1;
+            return 1 + out_[i].answer;
+        }
+    return 0;
+}
+static int came_back(uint8_t s, uint8_t a, uint8_t b)
+{
+    int m;
+    if (s == 0xF8) {
+        m = mine(s, 0, 0, 8);
+        streak = m ? streak + 1 : 0;
+        if (streak >= 6) echo = 1;
+        return m || echo;
+    }
+    if (s >= 0xFA && s <= 0xFC) { m = mine(s, 0, 0, 100); echo = m == 1; return m; }
+    return s < 0xF0 && mine(s, a, b, 60);
+}
+static void take(uint8_t s, uint8_t a, uint8_t b)
 {
     int ch = s & 15, kind = s & 0xF0, cc = kind == 0xB0, note = kind == 0x90 || kind == 0x80;
     int on = cc ? b >= 64 : kind == 0x90 && b > 0;      /* a note-on with velocity 0 is a note-off */
@@ -35,6 +70,14 @@ static void message(uint8_t s, uint8_t a, uint8_t b)
             return;
         }
     s4a_midi_in(s, a, b, 0);
+    if (S.thru) pf_midi(PORT_USB, s, a, b);             /* the engine's own THRU goes to the FM-1's other sockets */
+}
+static void message(uint8_t s, uint8_t a, uint8_t b)
+{
+    if (came_back(s, a, b)) return;
+    inside = 1;
+    take(s, a, b);
+    inside = 0;
 }
 void midi_byte(uint8_t b)                               /* timing thread, or the script; locked */
 {

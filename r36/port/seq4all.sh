@@ -1,8 +1,7 @@
 #!/bin/bash
 # PORTMASTER: seq4all.zip, seq4all.sh
-# seq4all -- the MIDI sequencer for the M-VAVE FM-1, recompiled for the R36 Ultra: the same engine (steps,
-# particles, harmony, melody, aleatoric, breakbeats) with a new controller-first 720x720 UI. No sound of its own:
-# it plays your synths and drum machines over USB MIDI.
+# seq4all -- a MIDI sequencer: steps, particles, harmony, melody, aleatoric and breakbeats, with daw4all's look and
+# button layers. No sound of its own: it plays your synths and drum machines over USB MIDI.
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 if [ -d "/opt/system/Tools/PortMaster/" ]; then controlfolder="/opt/system/Tools/PortMaster"
 elif [ -d "/opt/tools/PortMaster/" ]; then controlfolder="/opt/tools/PortMaster"

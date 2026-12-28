@@ -88,6 +88,25 @@ for slow in (0, 45):
 r = Run(["0:tap=START", "3000:tap=START", "3500:tap=START"], conf(on=[2, 3, 4, 5, 6, 7, 8]), secs=6)
 check("stopping and quitting leave no note hanging", not r.hanging(), r.hanging())
 
+# ---- a bus that sends everything back (IAC, loopMIDI) --------------------------------------------------------------
+ALLON = conf(on=[0, 2, 3, 4, 5, 6, 7, 8])
+plain = Run(["0:tab=2", "tap=START", "4000:state", "tap=START"], conf(on=[2, 8]))
+for ms in ("0", "2", "6"):
+    r = Run(["0:tab=2", "tap=START", "4000:state", "tap=START", "4300:state"], conf(on=[2, 8]), S4A_MIDI_LOOP=ms)
+    check(f"on a bus that echoes after {ms} ms the song plays on, as without it", abs(int(r.states[0]["pulse"]) - int(plain.states[0]["pulse"])) < 12
+          and abs(len(r.notes()) - len(plain.notes())) < 6 and r.states[0]["bpm"] == "1240" and r.states[1]["play"] == "0", (r.states[0]["pulse"], plain.states[0]["pulse"], len(r.notes()), len(plain.notes())))
+r = Run(["0:down=A", "100:up=A", "200:state", "300:tap=START", "2500:tap=START", "2700:state"], ALLON, S4A_MIDI_LOOP="1")
+check("on that bus the drums do not play the pads of PERFORM, and nothing hangs", r.states[1]["held"] == "00000000" and not r.hanging(), (r.states[1]["held"], r.hanging()))
+daw = ["0:tab=2", "100:midi=FA"] + [f"{110 + 25 * i}:midi=F8" for i in range(160)] + ["4095:state", "4200:midi=FC", "4300:state"]
+for loop in ({}, {"S4A_MIDI_LOOP": "1"}):
+    r = Run(daw, conf(on=[2, 8]), **loop)
+    check(f"a DAW is the master{' on the same bus' if loop else ''}: start, tempo, stop", r.states[0]["play"] == "1" and abs(int(r.states[0]["bpm"]) - 1000) < 20 and abs(int(r.states[0]["pulse"]) - 640) <= 4
+          and r.states[1]["play"] == "0" and r.notes(10), (r.states[0]["play"], r.states[0]["bpm"], r.states[0]["pulse"], r.states[1]["play"]))
+THRU = ["0:tab=8", "tap=R2", "tap=DOWN", "tap=DOWN", "tap=DOWN"]
+s = Run([*THRU, "state", "tap=LEFT", "midi=95 50 40", "midi=85 50 00", "tap=RIGHT", "state", "midi=95 51 40", "midi=85 51 00"], S4A_MIDI_LOOP="1")
+sent = [m[3] for m in s.midi if m[2] == 0x95]
+check("THRU passes a keyboard on to the synth, once, and only when it is on", s.states[0]["label"].startswith("THRU") and sent == [0x51], (s.states[0]["label"], sent))
+
 # ---- the mouse, and other shapes of screen -----------------------------------------------------------------------
 s = Run(["200:click=120:57", "state", "click=660:57", "state"]).states
 check("a click on a tile opens its tab", s[0]["tab"] == "SONG" and s[1]["tab"] == "SETTINGS", [x["tab"] for x in s])

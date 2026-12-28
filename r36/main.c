@@ -66,7 +66,7 @@ static void data_paths(void)
     snprintf(beside, sizeof beside, "%sdata", base ? R36_DIR : "./");
     if (env && *env) snprintf(R36_DATA, sizeof R36_DATA, "%s", env);
 #if defined(__SWITCH__)
-    else snprintf(R36_DATA, sizeof R36_DATA, "sdmc:/switch/seq4all");
+    else if (stat("sdmc:/", &st) == 0) snprintf(R36_DATA, sizeof R36_DATA, "sdmc:/switch/seq4all");
 #elif defined(__APPLE__)
     else if (getenv("HOME")) snprintf(R36_DATA, sizeof R36_DATA, "%s/Library/Application Support/seq4all", getenv("HOME"));
 #elif defined(_WIN32)
@@ -290,9 +290,9 @@ int main(int argc, char **argv)
         if (script) script_run(now - t0);
         shell_lock();
         buttons();
-        midi_watch();
         ui_step();
         shell_unlock();
+        midi_watch();
         shell_flush();
         if (tex && ui_frame()) {
             if (slow) SDL_Delay((Uint32)slow);

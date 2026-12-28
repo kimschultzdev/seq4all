@@ -6,14 +6,23 @@
 
 static FILE *f;
 static uint32_t sent;
+static struct { uint32_t ms; uint8_t m[3]; int n; } q[1024];      /* S4A_MIDI_LOOP=ms: a bus that sends everything back */
+static int qh, qt;
 void midi_sys_init(void) { const char *p = getenv("S4A_MIDI_LOG"); if (p && *p) f = fopen(p, "w"); }
 void midi_sys_shutdown(void) { if (f) fclose(f); f = 0; }
-void midi_poll(void) {}
+void midi_poll(void)
+{
+    while (qt != qh && (int32_t)(r36_ms() - q[qt & 1023].ms) >= 0) {
+        for (int i = 0; i < q[qt & 1023].n; i++) midi_byte(q[qt & 1023].m[i]);
+        qt++;
+    }
+}
 void midi_watch(void) {}
 void midi_out(uint32_t ports, uint8_t st, uint8_t a, uint8_t b)
 {
     if (!(ports & S4A_PORT_USB)) return;
     sent++;
+    if (getenv("S4A_MIDI_LOOP")) { q[qh & 1023].ms = r36_ms() + (uint32_t)atoi(getenv("S4A_MIDI_LOOP")); q[qh & 1023].n = midi_pack(q[qh & 1023].m, st, a, b); qh++; }
     if (f) fprintf(f, "%u %u %02X %d %d\n", r36_ms(), (unsigned)clock_now(), st, a, b);
 }
 int midi_out_open(int i) { return i < 0 ? 0 : i; }

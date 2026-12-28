@@ -193,6 +193,7 @@ int shell_capture(int src, int drums);   /* REC: the engine's last bars into STE
 enum { MIDI_NOTE = 1, MIDI_CC = 2 };
 void midi_init(void);                  /* midi_map.c, on top of one of the port files */
 void midi_byte(uint8_t b);
+void midi_sent(uint8_t st, uint8_t d1, uint8_t d2);   /* everything that goes out is told here */
 int midi_pack(uint8_t m[3], uint8_t st, uint8_t d1, uint8_t d2);
 void midi_sys_init(void);
 void midi_sys_shutdown(void);

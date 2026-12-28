@@ -88,10 +88,12 @@ void midi_watch(void)
     if ((int32_t)(r36_ms() - scan_ms) < 2000) return;
     scan_ms = r36_ms() | 1u;
     if ((int)midiOutGetNumDevs() == n_out && (int)midiInGetNumDevs() == n_in) return;
+    shell_lock();
     int o = out_sel, i = in_sel;
     scan();
     if (o != -2) midi_out_open(o);
     if (i != -2) midi_in_open(i);
+    shell_unlock();
 }
 void midi_poll(void)
 {

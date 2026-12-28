@@ -3,6 +3,13 @@
  * shell: the seq4all engine's side of the port. It is the firmware's app.c without the FM-1's screen and panel:
  * the mode scheduler, the tricks, live keys, the project blobs, the store and the MIDI output. The engines
  * (src/core) are recompiled as they are; this file only gives them a Linux handheld to live on. */
+#ifdef __APPLE__
+#define panic mach_panic                 /* the engine has a panic() too */
+#include <mach/mach.h>
+#include <mach/mach_time.h>
+#include <mach/thread_policy.h>
+#undef panic
+#endif
 #include "r36.h"
 #include "ui.h"
 
@@ -366,6 +373,7 @@ extern int engine_quiet;                 /* engine_view.c */
 void pf_midi(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2)
 {
     if (engine_quiet && (st & 0xF0) == 0x90 && d2) return;
+    if (ports & PORT_USB) midi_sent(st, d1, d2);
     midi_out(ports, st, d1, d2);
 }
 void pf_blit(int y, int h, const uint16_t *px)
@@ -502,6 +510,15 @@ static int timing_main(void *u)
     uint64_t f = SDL_GetPerformanceFrequency(), from = SDL_GetPerformanceCounter(), done = 0;
     (void)u;
     if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL) != 0) SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+#ifdef __APPLE__
+    {   /* what a DAW's MIDI thread asks for: a busy Mac may not make the clock late */
+        mach_timebase_info_data_t tb;
+        mach_timebase_info(&tb);
+        double ms = 1e6 * tb.denom / tb.numer;
+        thread_time_constraint_policy_data_t p = {(uint32_t)ms, (uint32_t)(ms * 0.2), (uint32_t)(ms * 0.6), 1};
+        thread_policy_set(mach_thread_self(), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    }
+#endif
     while (SDL_AtomicGet(&th_go)) {
         uint64_t due = (SDL_GetPerformanceCounter() - from) * 1000u / f;
         if (due > done) {

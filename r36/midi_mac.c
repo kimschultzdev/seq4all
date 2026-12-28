@@ -100,15 +100,15 @@ int midi_out_open(int idx)
 }
 int midi_in_open(int idx)
 {
-    in_auto = idx == -1;
     const char *env = getenv("S4A_MIDI_IN");
-    if (env && *env && !strcmp(env, "none")) { in_sel = -2; in_ep = 0; return -1; }
-    in_sel = idx;
-    if (idx == -2) { in_ep = 0; return -1; }
-    if (!n_in) scan_nodes();
-    if (idx < 0) { idx = n_in ? 0 : -1; in_sel = -1; }
+    in_auto = idx == -1;
     if (in_ep) { MIDIPortDisconnectSource(in_port, in_ep); in_ep = 0; }
-    if (idx < 0 || idx >= n_in) return -1;
+    if (env && !strcmp(env, "none")) idx = -2;
+    in_sel = idx;
+    if (idx == -2) return -1;
+    if (!n_in) scan_nodes();
+    if (idx < 0) idx = 0;
+    if (idx >= n_in) return -1;
     in_ep = ins[idx].ep;
     MIDIPortConnectSource(in_port, in_ep, NULL);
     in_sel = idx;
@@ -155,11 +155,14 @@ void midi_watch(void)
 {
     if ((int32_t)(r36_ms() - scan_ms) < 2000) return;
     scan_ms = r36_ms() | 1u;
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, false);       /* macOS tells about new ports only through here */
     if ((int)MIDIGetNumberOfDestinations() == n_out && (int)MIDIGetNumberOfSources() == n_in) return;
+    shell_lock();
     int o = out_auto ? -1 : out_sel, i = in_auto ? -1 : in_sel;
     scan_nodes();
     if (o != -2) midi_out_open(o);
     if (i != -2) midi_in_open(i);
+    shell_unlock();
 }
 void midi_poll(void)
 {
