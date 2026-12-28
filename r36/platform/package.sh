@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build and pack a download into dist/: platform/package.sh macos|windows|linux|switch
+# Build and pack a download into dist/: platform/package.sh macos|windows|linux|switch|vst3
 # (the handheld's is `make port`). Everything it makes stays in build/ and dist/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -131,5 +131,65 @@ switch)
     cp "$W/r36/build/seq4all.nro" "$out"
     echo "$out"
     ;;
-*) echo "usage: $0 macos|windows|linux|switch"; exit 2 ;;
+vst3)
+    # one zip per system. The engine is a library of its own next to the plug-in: every instance loads a copy of it
+    ID=${V//./_}
+    ESRC=$(echo "$SRC" | tr ' ' '\n' | grep -vxE 'main\.c|input\.c' | tr '\n' ' ')
+    ECF="$CF -DS4A_PLUGIN -fvisibility=hidden -Ivst3"
+    PCF="-std=gnu11 -O2 -DNDEBUG -Wall -Wextra -fvisibility=hidden -Ivst3 -Ithird_party -DS4A_PLUGIN_ID=$ID"
+    VDEF="-DS4A_PLUGIN_VERSION=\"$V\""
+    finish() {   # folder of the system, its name in the zip
+        cp docs/README-VST3.txt "$1/README-VST3.txt"
+        sed -i.bak "s/@VERSION@/$V/" "$1/README-VST3.txt" && rm "$1/README-VST3.txt.bak"
+        cp docs/BUTTONS.txt "$1/"
+        mkdir -p "$1/seq4all.vst3/Contents/Resources"
+        contents "$1/seq4all.vst3/Contents/Resources"
+        cp platform/licenses/vst3-c-api-BSD.txt "$1/seq4all.vst3/Contents/Resources/licenses/"
+        rm "$1/seq4all.vst3/Contents/Resources/licenses/LICENSE-SDL2.txt" "$1/seq4all.vst3/Contents/Resources/BUTTONS.txt"
+        out="dist/seq4all-$V-VST3-$2.zip"
+        rm -f "$out"
+        if [ "$2" = macOS ]; then codesign --force -s - "$1/seq4all.vst3"; codesign --verify --deep --strict "$1/seq4all.vst3"; ditto -c -k --norsrc "$1" "$out"
+        else (cd "$1" && zip -qrX "../../../../$out" .); fi
+        echo "$out"
+    }
+    if [ "$(uname -s)" = Darwin ]; then
+        c="$P/macos/seq4all.vst3/Contents"
+        mkdir -p "$c/MacOS" "$c/Frameworks"
+        sed "s/@VERSION@/$V/" vst3/Info.plist > "$c/Info.plist"
+        plutil -lint -s "$c/Info.plist"
+        printf 'BNDL????' > "$c/PkgInfo"
+        # shellcheck disable=SC2086
+        clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 $ECF -dynamiclib -install_name @rpath/seq4all-engine.dylib -o "$c/Frameworks/seq4all-engine.dylib" $ESRC vst3/engine.c -lm
+        # shellcheck disable=SC2086
+        clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 $PCF "$VDEF" -bundle -framework Cocoa -o "$c/MacOS/seq4all" vst3/plugin.c vst3/view_mac.m
+        strip -x "$c/MacOS/seq4all" "$c/Frameworks/seq4all-engine.dylib"
+        codesign --force -s - "$c/Frameworks/seq4all-engine.dylib"
+        finish "$P/macos" macOS
+    fi
+    d="$P/windows/seq4all.vst3/Contents/x86_64-win"
+    mkdir -p "$d"
+    # shellcheck disable=SC2086
+    $ZIG cc -target x86_64-windows-gnu $ECF -shared -s -o "$d/seq4all-engine.dll" $ESRC vst3/engine.c -lm
+    # shellcheck disable=SC2086
+    $ZIG cc -target x86_64-windows-gnu $PCF "$VDEF" -shared -s -o "$d/seq4all.vst3" vst3/plugin.c vst3/view_win.c -luser32 -lgdi32 -lkernel32
+    rm -f "$d"/*.pdb "$d"/*.lib
+    finish "$P/windows" Windows-x64
+    # Linux: X11's headers, and an empty libX11 to link with; the DAW has the real one open
+    x=${X11_INCLUDE:-/opt/homebrew/include}
+    [ -f "$x/X11/Xlib.h" ] || x=/usr/include
+    s=build/x11 && rm -rf $s && mkdir -p $s/include && cp -RL "$x/X11" $s/include/
+    d="$P/linux/seq4all.vst3/Contents/x86_64-linux"
+    mkdir -p "$d"
+    # shellcheck disable=SC2086
+    $ZIG cc -target x86_64-linux-gnu.2.27 $ECF -fPIC -shared -s -Wl,-Bsymbolic -o "$d/seq4all-engine.so" $ESRC vst3/engine.c -lm -lpthread
+    for f in plugin view_x11; do
+        # shellcheck disable=SC2086
+        $ZIG cc -target x86_64-linux-gnu.2.27 $PCF "$VDEF" -fPIC -I$s/include -c vst3/$f.c -o $s/$f.o
+    done
+    nm -u $s/view_x11.o | sed -n 's/^ *U *_*\(X[A-Za-z0-9_]*\)$/\1/p' | sort -u | sed 's/.*/void &(void) {}/' > $s/stub.c
+    $ZIG cc -target x86_64-linux-gnu.2.27 -shared -Wl,-soname,libX11.so.6 -o $s/libX11.so $s/stub.c
+    $ZIG cc -target x86_64-linux-gnu.2.27 -shared -s -Wl,-Bsymbolic -o "$d/seq4all.so" $s/plugin.o $s/view_x11.o -L$s -lX11 -ldl -lpthread
+    finish "$P/linux" Linux-x86_64
+    ;;
+*) echo "usage: $0 macos|windows|linux|switch|vst3"; exit 2 ;;
 esac

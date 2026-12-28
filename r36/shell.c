@@ -3,7 +3,7 @@
  * shell: the seq4all engine's side of the port. It is the firmware's app.c without the FM-1's screen and panel:
  * the mode scheduler, the tricks, live keys, the project blobs, the store and the MIDI output. The engines
  * (src/core) are recompiled as they are; this file only gives them a Linux handheld to live on. */
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(S4A_PLUGIN)
 #define panic mach_panic                 /* the engine has a panic() too */
 #include <mach/mach.h>
 #include <mach/mach_time.h>
@@ -501,6 +501,10 @@ void s4a_input(const Input *in)
 }
 void s4a_loop(const Input *in) { s4a_input(in); }
 
+#ifdef S4A_PLUGIN
+void shell_start(void) { if (!mu) mu = SDL_CreateMutex(); }      /* the DAW is the clock */
+void shell_stop(void) {}
+#else
 /* The clock has a thread of its own. Up to 0.11 it ran between two frames, so a slow picture made the MIDI clock and
  * the notes late. */
 static SDL_Thread *th;
@@ -548,6 +552,7 @@ void shell_stop(void)
     SDL_WaitThread(th, 0);
     th = 0;
 }
+#endif
 void shell_flush(void)
 {
     if (settings_dirty()) settings_save();

@@ -22,6 +22,7 @@ static int f_idx, f_sel;
 static uint32_t f_start;               /* the pulse where this block starts */
 static uint32_t f_end;                 /* the song is over at this pulse, 0 = not yet */
 static int f_run;
+int form_host;                         /* the plug-in: the song lies on the DAW's timeline */
 
 static int right_first(void) { return TAB_STEPS; }
 static int right_last(void) { return TAB_BREAKS; }
@@ -95,6 +96,14 @@ void form_apply(int idx)
     ui_mark_dirty();
 }
 
+/* which block is at pulse p when bar 1 of the DAW is bar 1 of the song; returns where that block starts */
+static uint32_t locate(uint32_t p)
+{
+    uint32_t total = (uint32_t)form_total_bars() * PBAR, in = CFG.song_loop ? p % total : p, at = 0;
+    for (f_idx = 0; f_idx < CFG.n_song - 1 && in >= at + CFG.song[f_idx].bars * (uint32_t)PBAR; f_idx++) at += CFG.song[f_idx].bars * (uint32_t)PBAR;
+    f_sel = f_idx;
+    return p - (in - at);
+}
 /* The engines write their notes about 40 ms ahead. The block has to change in that same time: changed by the pulse
  * that is sounding, the old block had already written the next block's first beat. */
 void form_transport(int running, uint32_t p)
@@ -104,14 +113,14 @@ void form_transport(int running, uint32_t p)
     if (!running) { tabs_sync(); return; }       /* stopped: every tab that is on is ready for the next START */
     if (!form_active()) return;
     f_run = 1;
-    f_start = p;
+    f_start = form_host ? locate(p) : p;
     form_apply(f_idx);
 }
 int form_pulse(uint32_t p)
 {
     if (!form_active()) { f_run = 0; f_end = 0; return 0; }
     if (f_end) return 1;
-    if (!f_run) { f_run = 1; f_start = p; form_apply(f_idx); }      /* SONG was switched on while playing */
+    if (!f_run) { f_run = 1; f_start = form_host ? locate(p) : p; form_apply(f_idx); }      /* SONG was switched on while playing */
     for (int guard = 0; guard < 64; guard++) {
         uint32_t len = (uint32_t)(CFG.song[f_idx].bars ? CFG.song[f_idx].bars : 1) * PBAR;
         if ((int32_t)(p - f_start) < (int32_t)len) break;
@@ -185,7 +194,7 @@ static void set_bars(int i, int d) { CFG.song[i].bars = (uint8_t)CLAMP(CFG.song[
 static void set_energy(int i, int d) { CFG.song[i].energy = (uint8_t)CLAMP(CFG.song[i].energy + d, 25, 150); changed(i); }
 static void set_engine(int i, int t)
 {
-    CFG.song[i].tabs ^= (uint8_t)BIT(t);
+    CFG.song[i].tabs = (uint8_t)((CFG.song[i].tabs ^ BIT(t)) | BIT(TAB_PERFORM));     /* that bit: chosen by hand, even if nothing is left */
     changed(i);
     if (!CFG.tab_on[t]) toast(tab_name(t), "is off: its own tab turns it on");
 }

@@ -38,6 +38,10 @@ check("BUTTONS: the factory map comes back", s[0]["value"] != s[1]["value"] == "
 s = Run(at("MIDI IN", 3) + ["tap=A", "midi=B0 15 40", *["tap=DOWN"] * 9, "state", "tap=X", "state"]).states
 check("MIDI IN: learn adds the knob that was turned, X removes it", "CC 21" in s[0]["label"] and "CC 21" not in s[1]["label"], [x["label"] for x in s])
 
+r = Run(["0:tab=1", *["tap=RIGHT", "tap=A"] * 6, "state"], conf(song=[(4, 4, 252, 100)]), name="empty")
+r2 = Run(["0:tab=1", "state"], keep=True, name="empty")
+check("SONG: a block with every engine switched off is still empty after a restart", r.states[0]["blocks"] == r2.states[0]["blocks"] and int(r2.states[0]["blocks"].split(":")[2]) & 252 == 0, (r.states[0]["blocks"], r2.states[0]["blocks"]))
+
 # ---- files -------------------------------------------------------------------------------------------------------
 r = Run(at("TABS", 3) + ["tap=A", "tab=5", "down=SELECT", "tap=UP", "up=SELECT"], name="keep")
 r2 = Run(["0:state"], keep=True, name="keep")

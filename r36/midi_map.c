@@ -21,6 +21,7 @@ int midi_learn_armed(void) { return armed; }
  * it returns. A clock that keeps coming back is not listened to until another start; a real master on the same bus is. */
 static struct { uint8_t s, a, b, used, answer; uint32_t ms; } out_[64];
 static int out_n, echo, streak, inside;
+int midi_no_echo;                      /* the plug-in: a DAW does not send back */
 void midi_sent(uint8_t s, uint8_t a, uint8_t b)
 {
     int i = out_n++ & 63;
@@ -74,7 +75,7 @@ static void take(uint8_t s, uint8_t a, uint8_t b)
 }
 static void message(uint8_t s, uint8_t a, uint8_t b)
 {
-    if (came_back(s, a, b)) return;
+    if (!midi_no_echo && came_back(s, a, b)) return;
     inside = 1;
     take(s, a, b);
     inside = 0;

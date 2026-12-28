@@ -122,7 +122,7 @@ types = [[int(b.split(":")[0]) for b in x["blocks"].split(";") if b] for x in s]
 check("L2 / R2 change the bars", s[1]["blocks"].split(";")[1].split(":")[1] == "5", s[1]["blocks"])
 check("X changes the section, Y adds, SELECT moves and deletes", types[2] == [0, 2, 4] and types[3] == [0, 2, 2, 4] and types[4] == [0, 2, 4, 2] and types[5] == [0, 2, 4], types)
 b2 = lambda x: int(x["blocks"].split(";")[2].split(":")[2])
-check("right then A switches one engine of the block, B goes back to the section", b2(s[6]) == b2(s[5]) ^ (1 << STEPS) and s[6]["col"] == "1" and s[7]["col"] == "0", (s[5]["blocks"], s[6]["blocks"]))
+check("right then A switches one engine of the block, B goes back to the section", b2(s[6]) == (b2(s[5]) ^ (1 << STEPS)) | 1 and s[6]["col"] == "1" and s[7]["col"] == "0", (s[5]["blocks"], s[6]["blocks"]))
 s = Run(["0:tab=1", "tap=DOWN", "tap=A", "500:state", "tap=UP", "down=SELECT", "tap=DOWN", "up=SELECT", "state", "tap=Y", "state", "down=START", "tap=RIGHT", "up=START", "state", "down=START", "tap=R2", "up=START", "state"],
         conf(song=B3)).states
 check("A plays from the block; moving and adding blocks leaves the playing one playing", [x["cur"] for x in s[:3]] == ["1", "0", "0"] and s[0]["play"] == "1", [(x["cur"], x["blocks"]) for x in s])

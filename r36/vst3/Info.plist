@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>              <string>seq4all</string>
+  <key>CFBundleDisplayName</key>       <string>seq4all</string>
+  <key>CFBundleIdentifier</key>        <string>br.com.kimschultz.seq4all.vst3</string>
+  <key>CFBundleExecutable</key>        <string>seq4all</string>
+  <key>CFBundlePackageType</key>       <string>BNDL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key>           <string>@VERSION@</string>
+  <key>NSHumanReadableCopyright</key>  <string>Kim Schultz - kimschultz.com.br</string>
+  <key>LSMinimumSystemVersion</key>    <string>11.0</string>
+</dict>
+</plist>

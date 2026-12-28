@@ -39,7 +39,6 @@ extern Canvas CV;
 void draw_init(int w, int h);
 void draw_free(void);
 void draw_begin(void);
-void draw_present(SDL_Renderer *ren, SDL_Texture *tex);
 
 void d_fill(Rect r, Col c, int a);              /* alpha 0..255 */
 void d_fill_solid(Rect r, Col c);
@@ -194,6 +193,7 @@ enum { MIDI_NOTE = 1, MIDI_CC = 2 };
 void midi_init(void);                  /* midi_map.c, on top of one of the port files */
 void midi_byte(uint8_t b);
 void midi_sent(uint8_t st, uint8_t d1, uint8_t d2);   /* everything that goes out is told here */
+extern int midi_no_echo;
 int midi_pack(uint8_t m[3], uint8_t st, uint8_t d1, uint8_t d2);
 void midi_sys_init(void);
 void midi_sys_shutdown(void);
@@ -304,6 +304,7 @@ void eng_wheel(int code, int a, int d);
 void eng_state(void);
 
 /* song_form.c: the blocks, their timeline, and what they make the engines do */
+extern int form_host;
 void form_init(void);
 void form_transport(int running, uint32_t p);
 int form_pulse(uint32_t p);            /* before the engines make pulse p; 1 = the song is over, make nothing */

@@ -24,13 +24,6 @@ void draw_begin(void)
     int n = cv_w * cv_h;
     for (int i = 0; i < n; i++) cv_px[i] = C_BG;
 }
-void draw_present(SDL_Renderer *ren, SDL_Texture *tex)
-{
-    SDL_UpdateTexture(tex, NULL, cv_px, cv_w * 4);
-    SDL_RenderClear(ren);
-    SDL_RenderCopy(ren, tex, NULL, NULL);
-    SDL_RenderPresent(ren);
-}
 
 static inline void blend(int x, int y, Col c, int a)
 {

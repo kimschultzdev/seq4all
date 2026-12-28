@@ -7,3 +7,4 @@ fm1-base, the M-VAVE FM-1 platform: Charles Vestal and contributors, MPL-2.0.
 Barlow Semi Condensed: SIL Open Font License 1.1.
 stb_truetype and stb_image_write: Sean Barrett, public domain / MIT-0.
 SDL2: zlib licence.
+VST3 C API: Steinberg Media Technologies GmbH, BSD 3-clause. VST is a trademark of Steinberg.
