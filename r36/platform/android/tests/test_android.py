@@ -187,9 +187,13 @@ def drag(xy, dx, dy, ms=300):
 
 subprocess.run(["adb", "-s", SERIAL, "logcat", "-c"])
 sh(f"am force-stop {PK}; pm clear {PK}; am force-stop {TS}")
+sh("input keyevent WAKEUP; wm dismiss-keyguard")        # after a start Android shows its lock screen, and touches end there
+time.sleep(2)
 cmd("clear")
 start(4)
 check("it starts", pid(), crashes())
+if "Seq4all" not in sh("dumpsys window | grep -m1 mCurrentFocus"):
+    sys.exit("seq4all is not in front (a lock screen with a code?): nothing was tested")
 w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
 w, h = max(w, h), min(w, h)
 
@@ -288,7 +292,7 @@ many.up(0)
 many.up(1, True)
 many.close()
 time.sleep(1)
-sh(f"am force-stop {PK}; sed -i '/^theme/d' {DATA}/port.conf")
+sh(f"am force-stop {PK}; pm clear {PK}")                # the tempo was changed: the rest starts at 124 again
 start(3)
 
 # ---- a MIDI keyboard
