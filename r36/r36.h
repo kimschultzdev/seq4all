@@ -29,7 +29,6 @@
 typedef uint32_t Col;
 #define COL(r, g, b) ((Col)(0xFF000000u | ((uint32_t)(r) << 16) | ((uint32_t)(g) << 8) | (uint32_t)(b)))
 
-Col tab_accent(int tab);
 
 /* ------------------------------------------------------------------------------------------- canvas/text --- */
 typedef struct { int x, y, w, h; } Rect;
@@ -56,40 +55,26 @@ void d_tri(int x0, int y0, int x1, int y1, int x2, int y2, Col c, int a);
 void d_shade(Rect r, Col top, Col bottom, int a);   /* a very quiet vertical tint */
 void d_dither(Rect r, Col c, int a);
 
-void font_load(const char *dir);
+void font_load(void);
 
-/* widgets the pages share */
-void w_card(Rect r, int hot, Col accent);
-void w_chip(Rect r, const char *s, Col c, int on);
-void w_meter(Rect r, int pct, Col c);
-void w_glyph(int x, int y, int d, int pb, Col c);
-Col col565(uint16_t c);
 void ui_mark_dirty(void);
-enum { HOT_NONE, HOT_TAB, HOT_SET, HOT_SONG, HOT_PERF, HOT_STEP, HOT_PART, HOT_MOOD };
+Col tab_accent(int tab);
+/* what a page drew where, for the mouse and the touch screen (pointer.c) */
+enum { HOT_NONE, HOT_TAB, HOT_PLAY, HOT_HEAD, HOT_SWITCH, HOT_KNOB, HOT_PERF, HOT_SONG, HOT_DRIVE, HOT_ENG, HOT_BOX, HOT_STEP, HOT_PLACE, HOT_CHORD,
+       HOT_SETTAB, HOT_SETROW, HOT_SETSW };
 void ui_clear_hot(void);
 void ui_hot(Rect r, int code, int a, int b);
-void ui_click(int x, int y);
-void tabs_hot(int code, int a, int b, int mx, int my, int act);
-void settings_tab_hot(int page, int row, int act);
-void form_click(int i, int act);
+void ui_mouse_down(int x, int y);
+void ui_mouse_move(int x, int y);
+void ui_mouse_up(void);
+void ui_wheel(int x, int y, int d);
+void ui_state(void);
 int d_text(int x, int y, int px, const char *s, Col c, int a, int bold);
 int d_textw(int px, const char *s, int bold);
 void d_text_c(int cx, int y, int px, const char *s, Col c, int a, int bold);
 void d_text_r(int rx, int y, int px, const char *s, Col c, int a, int bold);
 int d_text_fit(int px, const char *s, int w, int bold);   /* the largest size <= px that fits */
 int d_text_clip(int x, int y, int px, const char *s, int maxw, Col c, int a, int bold);
-
-/* ------------------------------------------------------------------------------------------------- layout --- */
-typedef struct {
-    int w, h, s;                       /* the screen and the unit (its smaller side) */
-    int pad, gap;
-    int wide, tall;                    /* w >= h * 1.18, h >= w * 1.18 */
-    Rect header, tabs, content, knobs, footer;
-    int panel_pad, rad;
-    int fs_huge, fs_title, fs_big, fs_body, fs_small, fs_tiny;
-} Layout;
-extern Layout L;
-void layout_compute(int w, int h);
 
 /* --------------------------------------------------------------------------------------------------- pad --- */
 enum { PB_A, PB_B, PB_X, PB_Y, PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_L1, PB_R1, PB_L2, PB_R2, PB_L3, PB_R3,
@@ -100,6 +85,7 @@ typedef struct {
     float lx, ly, rx, ry;              /* -1..1, up is + */
     int connected;
     int raw;                           /* the firmware's own button map (ROCKNIX) */
+    int kb;                            /* the keyboard was used last: hints name its keys */
 } Pad;
 extern Pad PAD;
 void pad_init(void);
@@ -109,7 +95,7 @@ void pad_shutdown(void);
 const char *pad_name(void);
 
 /* the tabs, in shoulder order: PERFORM first, SETTINGS last */
-enum { TAB_PERFORM, TAB_SONG, TAB_STEPS, TAB_BUBBLES, TAB_MOODS, TAB_TUNES, TAB_DICE, TAB_SETTINGS, NTABS };
+enum { TAB_PERFORM, TAB_SONG, TAB_STEPS, TAB_BUBBLES, TAB_MOODS, TAB_TUNES, TAB_DICE, TAB_BREAKS, TAB_SETTINGS, NTABS };
 
 /* ----------------------------------------------------------------------------------------------- palettes --- */
 typedef struct {
@@ -182,19 +168,14 @@ void shell_lock(void);                 /* the main thread, around anything that 
 void shell_unlock(void);
 void shell_flush(void);                /* writes what changed; call it unlocked */
 int file_replace(const char *tmp, const char *dst);
-void shell_midi_in(uint8_t st, uint8_t d1, uint8_t d2, int port);
-void shell_enter_mode(int mode);
 void shell_feed(int mode, const Input *in, uint32_t pressed, uint32_t released, uint32_t kdown, uint32_t kup);
-void shell_knobs(int mode, KnobBar *kb);
 int shell_trick_on(int mode, int t);
 void shell_trick(int mode, int t);
 void shell_trick_param(int mode, int t, int k, int delta);
 void shell_panic_all(void);
 void shell_transport_toggle(void);
-void shell_engine_toggle(int mode);
 void shell_engine_force(int mode, int on);
 int shell_running(int mode);
-int shell_mode(void);
 uint32_t shell_now(void);
 void shell_toast(const char *a, const char *b);
 const char *shell_toast_a(void);
@@ -207,120 +188,163 @@ int shell_project_save(int slot);
 int shell_project_load(int slot);
 int shell_project_exists(int slot);
 int shell_capture(int src, int drums);   /* REC: the engine's last bars into STEPS */
-uint32_t shell_midi_count(void);
-void shell_midi_note(int part, int note, int vel, int on);
-void shell_midi_cc(int part, int cc, int val);
 
 /* --------------------------------------------------------------------------------------------------- midi --- */
 enum { MIDI_NOTE = 1, MIDI_CC = 2 };
-void midi_init(void);
+void midi_init(void);                  /* midi_map.c, on top of one of the port files */
+void midi_byte(uint8_t b);
+int midi_pack(uint8_t m[3], uint8_t st, uint8_t d1, uint8_t d2);
+void midi_sys_init(void);
+void midi_sys_shutdown(void);
 void midi_shutdown(void);
 void midi_poll(void);                  /* read what came in (timing thread) */
 void midi_watch(void);                 /* look for devices that came or went (main thread) */
 void midi_out(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2);
 int midi_out_open(int idx);            /* -1 auto */
 int midi_in_open(int idx);
-void midi_rescan(void);
 int midi_out_count(void);
 int midi_in_count(void);
 const char *midi_out_name(int i);
 const char *midi_in_name(int i);
 int midi_out_current(void);
 int midi_in_current(void);
-uint32_t midi_activity(void);
 uint32_t midi_out_sent(void);
 const char *midi_last_text(void);
-void midi_send_note(int ch, int note, int vel, int on);
-void midi_send_cc(int ch, int cc, int val);
 
-/* ---------------------------------------------------------------------------------------------------- tabs --- */
+/* --------------------------------------------------------------------------------------------- layers and actions --- */
+enum { LY_PLAIN, LY_EDIT, LY_PROJECT };
+enum { ACT_NONE, ACT_OK, ACT_BACK, ACT_ALT, ACT_MENU, ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_TAB_PREV, ACT_TAB_NEXT, ACT_MINUS, ACT_PLUS, ACT_PLAY,
+       ACT_ONOFF, ACT_CH_DOWN, ACT_CH_UP, ACT_OCT_DOWN, ACT_OCT_UP, ACT_TO_STEPS, ACT_KNOB_PAGE, ACT_SOLO, ACT_ERASE, ACT_MOVE_UP, ACT_MOVE_DOWN, ACT_LATCH,
+       ACT_SETTINGS, ACT_PROJECTS, ACT_TEMPO_UP, ACT_TEMPO_DOWN, ACT_BLOCK_PREV, ACT_BLOCK_NEXT, ACT_TO_START, ACT_LOOP, ACT_TAP, ACT_PANIC };
+int ui_layer(void);
+uint32_t ui_layer_ms(void);            /* how long the layer key has been held */
+int ui_down(int p);
+int ui_ok_held(void);
+void ui_cancel_ok(void);
+int axis_turn(int i, float v, uint32_t dt);
+int ui_action_for(int layer, int b);
+const char *ui_action_name(int a);
+void ui_do(int a);
+void ui_press(int p);
+void ui_release(int p);
+void ui_step(void);                    /* sticks, repeats and timers (locked) */
+
+/* ui.c */
+void ui_init(void);
+int ui_frame(void);                    /* draws when due; 1 = present it */
+void ui_draw_all(void);
+void ui_quit_request(void);
+const char *ui_button_name(int p);
+void ui_hint(const char *btn, const char *what);
+
+/* tabs.c */
 const char *tab_name(int t);
 const char *tab_short(int t);
-int tab_mode(int t);                   /* the engine mode a tab drives, -1 none */
+int tab_mode(int t);                   /* the engine a tab plays, -1 none */
+int tab_for_mode(int mode);
+int tab_part(int t);                   /* the MIDI part a tab plays on, -1 none or several */
+int tab_on(int t);
+int tab_live(int t);                   /* it plays right now */
+const char *tab_state(int t);
+int tab_channel(int t);
+int tab_octave(int t);
+void tab_toggle(int t);
+void tab_channel_set(int t, int dir);
+void tab_channel_step(int dir);
+void tab_octave_step(int dir);
 void tabs_init(void);
-void tabs_enter(int tab, int reveal);
+void tabs_sync(void);                  /* start and stop the engines to match the switches and the song */
+void tabs_enter(int tab);
 void tabs_tab(int delta);
 int tabs_current(void);
-void tabs_draw(Rect content);
-void tabs_knobs(KnobBar *kb);
-void tabs_press(int p);
-void tabs_release(int p);
+void tabs_panic(void);
+int tabs_raw(int p, int down);
+int tabs_ok_waits(void);
+void tabs_action(int a);
+void tabs_frame(uint32_t dt, const float ax[4]);
+void tabs_knob(int k, int d);
+void tabs_hot(int code, int a, int b, int mx, int my);
+void tabs_wheel(int code, int a, int b, int d);
+void tabs_draw(Rect body);
+void tabs_hints(void);
+void tabs_learn_into(int idx);
 void tabs_midi_action(int act, int on, int val);
 void tabs_midi_learned(int type, int ch, int num);
-const char *tabs_title(void);
-const char *tabs_subtitle(void);
-Col tabs_accent(void);
-void tabs_learn_into(int idx);
-void tabs_perf_sync(void);
-int tab_part(int t);
-int tab_on(int t);
-int tab_channel(int t);
-void tab_channel_step(int dir);
-void tab_set_channel(int t, int ch);
-void tab_octave_step(int dir);
-int tab_octave(int t);
-int tab_for_mode(int mode);
-void tab_toggle(int t);
-void tabs_panic(void);
-void tabs_midi_learn_into(int idx);
 int wrapi_pub(int v, int n);
 const char *key_name_short(void);
 const char *scale_name_short(void);
+
+/* perform.c */
+void perform_draw(Rect body);
+void perform_hints(void);
+void perform_frame(uint32_t dt, const float ax[4]);
+void perform_knob(int k, int d);
+void perform_pad(int i, int down);
+int perform_button(int p, int down);
+void perform_midi(int act, int on, int val);
+void perform_latch(void);
+void perform_sync(void);
+void perform_release_all(void);
+int perform_live(void);
+void perform_state(void);
+
+/* engine_tab.c */
+void eng_enter(int t);
+void eng_leave(void);
+void eng_action(int a);
+void eng_release_ok(void);
+int eng_ok_now(void);
+void eng_frame(uint32_t dt, const float ax[4]);
+void eng_knob(int k, int d);
+void eng_draw(Rect body, int t);
+void eng_hints(void);
+void eng_hot(int code, int a, int b, int mx, int my);
+void eng_wheel(int code, int a, int d);
+void eng_state(void);
+
+/* song_form.c: the blocks, their timeline, and what they make the engines do */
+void form_init(void);
+void form_transport(int running, uint32_t p);
+int form_pulse(uint32_t p);            /* before the engines make pulse p; 1 = the song is over, make nothing */
+void form_service(void);
+int form_active(void);
+int form_wants(int t);                 /* the current block plays this tab */
+int form_total_bars(void);
+int form_block_start(int i);
+const char *form_section_name(int i);
+const char *form_status_text(void);
+void form_jump(int i);
+void form_step(int d);
+void form_rewind(void);
+void form_loop_toggle(void);
+void form_action(int a);
+void form_knob(int k, int d);
+void form_frame(uint32_t dt, const float ax[4]);
+void form_draw(Rect body);
+void form_hints(void);
+void form_hot(int code, int a, int b);
+void form_wheel(int d);
+void form_state(void);
+
+/* settings_tab.c */
+void settings_enter(void);
+void settings_from(int tab);           /* where B goes back to */
+void settings_projects(void);
+void settings_draw(Rect body);
+void settings_hints(void);
+void settings_action(int a);
+void settings_frame(uint32_t dt, const float ax[4]);
+void settings_hot(int code, int a, int b);
+void settings_wheel(int d);
+void settings_state(void);
+
 void pad_test_down(int p);
 void pad_test_up(int p);
 void pad_test_stick(int i, float v);
 void midi_learn_start(void);
 void midi_learn_stop(void);
 int midi_learn_armed(void);
-int midi_writable_node(int i);
-int midi_readable_node(int i);
 void midi_test_bytes(const char *hex);
-int turn_step4(int i, float v);
-void tabs_frame(uint32_t ms, float lx, float ly, float rx, float ry);
-int tabs_overlay(void);                /* 0 none, 1 the tricks */
-void tabs_overlay_key(int p, int down);
-void tabs_overlay_draw(void);
-
-/* song_form.c: the form (blocks of bars), its timeline, and what it makes the right-hand tabs do */
-void form_init(void);
-void form_transport(int running, uint32_t p);
-int form_pulse(uint32_t p);            /* before the engines make pulse p; 1 = the song is over, make nothing */
-void form_service(void);
-void form_draw(Rect content);
-void form_press(int p);
-void form_frame(float lx, float ly, float rx, float ry);
-void form_knobs(KnobBar *kb);
-int form_current(void);
-int form_selected(void);
-int form_total_bars(void);
-int form_block_start(int i);
-const char *form_section_name(int i);
-const char *form_subtitle(void);
-const char *form_status_text(void);
-int form_active(void);
-void form_jump(int i);
-
-/* settings_tab.c */
-void settings_tab_init(void);
-void settings_tab_draw(Rect content);
-void settings_tab_knobs(KnobBar *kb);
-void settings_tab_press(int p);
-void settings_tab_release(int p);
-void settings_tab_frame(uint32_t dt, float lx, float ly, float rx, float ry);
-const char *settings_tab_title(void);
-const char *settings_tab_subtitle(void);
-
-/* ui.c: the chrome around the page, the toasts, and the gamepad */
-void ui_init(void);
-void ui_step(void);                    /* sticks and timers (locked) */
-int ui_frame(void);                    /* draws when due; 1 = present it */
-const char *tabs_hint(void);
-void ui_draw_all(void);
-void ui_press(int p);
-void ui_release(int p);
-void ui_quit_request(void);
-int ui_quitting(void);
-int ui_wants_fullscreen_toggle(void);
 
 /* main.c */
 extern char R36_DATA[1024];            /* where config and the engine's store live */

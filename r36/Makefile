@@ -9,7 +9,7 @@ VERSION := 0.12
 ROOT    := ..
 CORE    := $(filter-out $(ROOT)/src/core/app.c,$(wildcard $(ROOT)/src/core/*.c)) $(wildcard $(ROOT)/src/ui/*.c)
 UNAME := $(shell uname -s)
-LOCAL_BASE := main.c draw.c layout.c shell.c config.c input.c ui.c tabs.c settings_tab.c song_form.c theme.c
+LOCAL_BASE := main.c draw.c shell.c config.c input.c layers.c pointer.c ui.c tabs.c perform.c engine_tab.c engine_view.c song_form.c settings_tab.c theme.c kit.c midi_map.c
 ifeq ($(UNAME),Darwin)
   MIDI_HOST := midi_mac.c
   HOST_FRAMEWORKS := -framework CoreMIDI -framework CoreFoundation
@@ -19,17 +19,21 @@ else
 endif
 LOCAL   := $(LOCAL_BASE) $(MIDI_HOST)
 LOCAL_LINUX := $(LOCAL_BASE) midi.c
-HDR     := r36.h $(wildcard $(ROOT)/src/core/*.h $(ROOT)/src/ui/*.h)
+HDR     := build/gen/fonts_data.h $(wildcard *.h *.inc) $(wildcard $(ROOT)/src/core/*.h $(ROOT)/src/ui/*.h)
 CROSS   ?= cross
 SDCARD  ?= /Volumes/STORAGE/games-internal/roms/ports
 PY      ?= python3
 ZIG     ?= $(shell command -v zig 2>/dev/null || ($(PY) -c "import ziglang" 2>/dev/null && echo "$(PY) -m ziglang"))
 WARN    := -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable -Wno-sign-compare \
            -Wno-missing-field-initializers -Wno-unused-but-set-variable
-INC     := -I. -I$(ROOT)/src/core -I$(ROOT)/src/ui -Ithird_party
+INC     := -I. -Ibuild/gen -I$(ROOT)/src/core -I$(ROOT)/src/ui -Ithird_party
 FLAGS   := -std=gnu11 -O2 -g -DS4A_VIEW $(WARN) $(INC)
 
-.PHONY: all host aarch64 port sd shots clean check
+build/gen/fonts_data.h: tools/fonts.py $(wildcard assets/fonts/*.ttf)
+	@mkdir -p build/gen
+	$(PY) tools/fonts.py $@
+
+.PHONY: all host test aarch64 port sd shots clean check
 
 all: host
 
@@ -38,6 +42,14 @@ build/seq4all.host: $(LOCAL) $(CORE) $(HDR) Makefile
 	$(CC) $(FLAGS) -rdynamic $(shell sdl2-config --cflags) -o $@ $(LOCAL) $(CORE) $(shell sdl2-config --libs) $(HOST_FRAMEWORKS) -lm -lpthread
 
 host: build/seq4all.host
+
+# the same app with a MIDI port that writes a log, for the tests
+build/seq4all.test: $(LOCAL_BASE) tests/midi_log.c $(CORE) $(HDR) Makefile
+	@mkdir -p build
+	$(CC) $(FLAGS) $(TESTFLAGS) $(shell sdl2-config --cflags) -o $@ $(LOCAL_BASE) tests/midi_log.c $(CORE) $(shell sdl2-config --libs) -lm -lpthread
+
+test: build/seq4all.test
+	$(PY) tests/run.py build/seq4all.test
 
 build/seq4all.aarch64: $(LOCAL) $(CORE) $(HDR) Makefile
 	@mkdir -p build
@@ -108,7 +120,7 @@ check: build/seq4all.host
 
 shots: build/seq4all.host
 	@mkdir -p shots
-	@sh tools/shots.sh
+	$(PY) tools/shots.py build/seq4all.host shots
 
 clean:
 	rm -rf build dist shots

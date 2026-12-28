@@ -220,6 +220,7 @@ void d_dither(Rect r, Col c, int a)
 /* ---------------------------------------------------------------------------------------------------- text --- */
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
+#include "fonts_data.h"                  /* made by the Makefile from assets/fonts */
 
 static stbtt_fontinfo FI[2];
 static int font_ok[2];
@@ -238,49 +239,10 @@ static int gcount;
 
 static unsigned ghash(int face, int size, int cp) { return ((unsigned)cp * 2654435761u + (unsigned)size * 97u + (unsigned)face * 7u) % GHASH; }
 
-static void font_try(int face, const char *path)
+void font_load(void)                     /* the two faces are compiled in: no file to lose on any system */
 {
-    FILE *f = fopen(path, "rb");
-    if (!f) return;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    unsigned char *buf = (unsigned char *)malloc((size_t)n);
-    if (buf && fread(buf, 1, (size_t)n, f) == (size_t)n && stbtt_InitFont(&FI[face], buf, stbtt_GetFontOffsetForIndex(buf, 0))) {
-        font_ok[face] = 1;
-        r36_log("font: %s", path);
-    } else {
-        free(buf);
-        r36_log("font: cannot read %s", path);
-    }
-    fclose(f);
-}
-void font_load(const char *dir)
-{
-    static const char *const bold[] = {"BarlowSemiCondensed-Bold.ttf", "BarlowCondensed-Bold.ttf"};
-    static const char *const semi[] = {"BarlowSemiCondensed-SemiBold.ttf", "BarlowCondensed-SemiBold.ttf"};
-    char p[1400];
-    for (int v = 0; v < 2; v++) {
-        const char *const *names = v ? bold : semi;
-        int face = v ? 1 : 0;
-        for (int i = 0; i < 2 && !font_ok[face]; i++) {
-            snprintf(p, sizeof p, "%s/fonts/%s", dir, names[i]);
-            font_try(face, p);
-            if (font_ok[face]) break;
-            snprintf(p, sizeof p, "%s/assets/fonts/%s", dir, names[i]);
-            font_try(face, p);
-            if (font_ok[face]) break;
-            snprintf(p, sizeof p, "%s/../Resources/fonts/%s", dir, names[i]);
-            font_try(face, p);
-            if (font_ok[face]) break;
-            snprintf(p, sizeof p, "assets/fonts/%s", names[i]);
-            font_try(face, p);
-            if (font_ok[face]) break;
-            snprintf(p, sizeof p, "r36/assets/fonts/%s", names[i]);
-            font_try(face, p);
-        }
-        if (!font_ok[face]) r36_log("font: no %s, text will be blank", v ? "bold" : "semi");
-    }
+    font_ok[0] = stbtt_InitFont(&FI[0], font_semi, stbtt_GetFontOffsetForIndex(font_semi, 0));
+    font_ok[1] = stbtt_InitFont(&FI[1], font_bold, stbtt_GetFontOffsetForIndex(font_bold, 0));
     for (int i = 0; i < 2; i++) {
         int asc, desc, gap;
         stbtt_GetFontVMetrics(&FI[i], &asc, &desc, &gap);

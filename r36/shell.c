@@ -98,7 +98,6 @@ void shell_engine_force(int m, int on)      /* the song form's start/stop: at on
 int app_engine_visible(const Engine *e) { return cur_mode < NMODES && ENG[cur_mode] == e; }
 int app_trick_held(void) { return -1; }
 int shell_running(int m) { return m >= 0 && m < NMODES && ENG[m] ? (ENG[m]->running || pending_on[m]) : 0; }
-int shell_mode(void) { return cur_mode; }
 
 void app_pulse(uint32_t p)
 {
@@ -134,23 +133,6 @@ void app_transport(int running)
         if (!running && e->stop) e->stop();
     }
 }
-void shell_enter_mode(int m)
-{
-    if (m < 0 || m >= NMODES) { cur_mode = m; return; }
-    if (m == M_SETTINGS || !ENG[m]) { cur_mode = m; return; }
-    if (S.stop_others)
-        for (int k = 0; k < NMODES; k++)
-            if (k != m && ENG[k] && !(m == M_SONG && (k == M_MOODS || k == M_TUNES))) engine_set_running(k, 0);
-    if (m == M_SONG) { engine_set_running(M_MOODS, 0); engine_set_running(M_TUNES, 0); }
-    if (m == M_MOODS || m == M_TUNES) engine_set_running(M_SONG, 0);
-    engine_set_running(m, 1);
-    cur_mode = m;
-}
-void shell_engine_toggle(int m)
-{
-    if (m < 0 || m >= NMODES || !ENG[m]) return;
-    engine_set_running(m, !(ENG[m]->running || pending_on[m]));
-}
 void shell_feed(int mode, const Input *in, uint32_t pressed, uint32_t released, uint32_t kdown, uint32_t kup)
 {
     if (mode < 0 || mode >= NMODES || !ENG[mode] || !ENG[mode]->input) return;
@@ -160,11 +142,6 @@ void shell_feed(int mode, const Input *in, uint32_t pressed, uint32_t released, 
         ENG[mode]->input(in, pressed, released, kdown, kup);
         out_set_oct(0);
     }
-}
-void shell_knobs(int mode, KnobBar *kb)
-{
-    memset(kb, 0, sizeof *kb);
-    if (mode >= 0 && mode < NMODES && ENG[mode] && ENG[mode]->knobs) ENG[mode]->knobs(kb);
 }
 int shell_trick_on(int mode, int t)
 {
@@ -197,7 +174,6 @@ void shell_trick_param(int mode, int t, int k, int delta)
 void shell_transport_toggle(void)
 {
     clock_toggle();
-    toast(T.running ? "PLAYING" : "STOPPED", T.running ? "the engines follow the clock" : "every owed note off");
 }
 void shell_panic_all(void)
 {
@@ -220,12 +196,6 @@ void app_keys_play(const Input *in, uint32_t kdown, uint32_t kup, int part, int 
         if ((kup & BIT(k)) && live_part[k] != PART_DRUMS) out_live_off(live_part[k], live_note[k]);
     }
 }
-void shell_midi_note(int part, int note, int vel, int on)
-{
-    if (on) out_live_on(part, note, vel);
-    else out_live_off(part, note);
-}
-void shell_midi_cc(int part, int cc, int val) { out_cc(part, cc, val, clock_gen()); }
 
 /* ------------------------------------------------------------------------------------------------ capture --- */
 void capture_to_steps(int src, int drums)
@@ -392,7 +362,12 @@ int shell_project_exists(int slot)
 
 /* ------------------------------------------------------------------------------------------- platform: pf_* --- */
 uint32_t pf_ms(void) { return r36_ms(); }
-void pf_midi(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2) { midi_out(ports, st, d1, d2); }
+extern int engine_quiet;                 /* engine_view.c */
+void pf_midi(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2)
+{
+    if (engine_quiet && (st & 0xF0) == 0x90 && d2) return;
+    midi_out(ports, st, d1, d2);
+}
 void pf_blit(int y, int h, const uint16_t *px)
 {
     (void)y; (void)h; (void)px;
@@ -509,6 +484,7 @@ void s4a_input(const Input *in)
     form_service();
     for (int m = 0; m < NMODES; m++) {
         if (!ENG[m] || !ENG[m]->bg) continue;
+        if (!T.running && cur_mode != m) continue;      /* physics nobody hears or sees */
         int tab = tab_for_mode(m);          /* PARTICLES plays from here: its octave has to be set here too */
         out_set_oct(tab >= 0 ? CFG.tab_oct[tab] * 12 : 0);
         ENG[m]->bg(now_ms);
@@ -563,6 +539,8 @@ void shell_flush(void)
 void shell_init(void)
 {
     s4a_init();
+    S.nerd = 1;                             /* the technical names, as everywhere in the 4all family */
+    if (S.clock_src > CLK_AUTO) S.clock_src = CLK_AUTO;      /* the FM-1's Bluetooth and TRS sockets do not exist here */
     if (autosave_read()) { CFG.key = (uint8_t)H.key; CFG.scale = (uint8_t)H.scale; }
     now_ms = pf_ms();
     cur_mode = M_HUB;

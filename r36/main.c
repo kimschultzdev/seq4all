@@ -1,40 +1,46 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
  *
- * seq4all R36: the Linux handheld around the seq4all engine (src/core), recompiled for the R36 Ultra's 720x720
- * screen. SDL2 for the window and the pad, Linux's raw MIDI for the synths. No audio of its own.
+ * seq4all: the app around the seq4all engine (src/core) for handhelds, computers and the Switch. SDL2 for the window and
+ * the pad, the system's MIDI for the synths. No audio of its own.
  *
- * Build: make host (desktop) / make aarch64 (zig cc) / make port (PortMaster zip).
- * Run:   S4A_RES=WxH, S4A_DATA=dir, S4A_HANDHELD=1, S4A_SCRIPT="500:tap=A,1000:shot=a.png", S4A_SECONDS=n,
- *        S4A_MIDI_IN=/dev/..., S4A_MIDI_OUT=/dev/... (a FIFO works too: "none" turns one off).
- */
+ * Build: make host (this computer) / make aarch64 (handheld) / make port (PortMaster zip) / make dist (every package).
+ * Run:   S4A_RES=WxH, S4A_DATA=dir, S4A_HANDHELD=1, S4A_SCRIPT="500:tap=A,1000:shot=a.png", S4A_SECONDS=n, S4A_TAP=ms,
+ *        S4A_MIDI_IN=/dev/..., S4A_MIDI_OUT=/dev/... ("none" turns one off; on Linux a FIFO works too). */
 #include "r36.h"
 #include <signal.h>
+#if defined(__APPLE__) || defined(__GLIBC__)
 #include <execinfo.h>
 static void on_crash(int sig)
 {
     void *bt[64];
     int n = backtrace(bt, 64);
-    fprintf(stderr, "\n[r36] CRASH signal %d\n", sig);
+    fprintf(stderr, "\n[seq4all] CRASH signal %d\n", sig);
     backtrace_symbols_fd(bt, n, 2);
     _exit(128 + sig);
 }
+#define CATCH(s) signal(s, on_crash)
+#else
+#define CATCH(s) (void)0
+#endif
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#define MKDIR(p) mkdir(p, 0755)
+#endif
 
-
-char R36_DATA[1024] = "data";
-char R36_DIR[1024] = ".";
-int R36_W = 720, R36_H = 720;
-int R36_QUIT;
+char R36_DATA[1024] = "data", R36_DIR[1024] = ".";
+int R36_W = 720, R36_H = 720, R36_QUIT;
 static SDL_Window *win;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
-static uint32_t t0;
 
 void r36_log(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    fputs("[r36] ", stderr);
+    fputs("[seq4all] ", stderr);
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
     va_end(ap);
@@ -44,30 +50,33 @@ uint32_t r36_ms(void) { return SDL_GetTicks(); }
 static void mkdir_p(const char *p)
 {
     char t[1024];
-    size_t i;
     snprintf(t, sizeof t, "%s", p);
-    for (i = 1; t[i]; i++)
-        if (t[i] == '/') { t[i] = 0; mkdir(t, 0755); t[i] = '/'; }
-    mkdir(t, 0755);
+    for (size_t i = 1; t[i]; i++)
+        if ((t[i] == '/' || t[i] == '\\') && t[i - 1] != ':') { char c = t[i]; t[i] = 0; MKDIR(t); t[i] = c; }
+    MKDIR(t);
 }
-static void data_paths(const char *argv0)
+/* where songs and settings live. S4A_DATA wins; a `data` folder beside the program makes it portable */
+static void data_paths(void)
 {
-    char self[1024], *slash;
     const char *env = getenv("S4A_DATA");
-    if (!realpath(argv0, self)) snprintf(self, sizeof self, "%s", argv0);
-    slash = strrchr(self, '/');
-    if (slash) { *slash = 0; snprintf(R36_DIR, sizeof R36_DIR, "%s", self); }
-    else snprintf(R36_DIR, sizeof R36_DIR, ".");
+    char *base = SDL_GetBasePath();
+    char beside[1100];
+    struct stat st;
+    if (base) { snprintf(R36_DIR, sizeof R36_DIR, "%s", base); SDL_free(base); }
+    snprintf(beside, sizeof beside, "%sdata", base ? R36_DIR : "./");
     if (env && *env) snprintf(R36_DATA, sizeof R36_DATA, "%s", env);
-#ifdef __APPLE__
-    else {
-        const char *home = getenv("HOME");
-        if (home) snprintf(R36_DATA, sizeof R36_DATA, "%s/Library/Application Support/seq4all", home);
-        else snprintf(R36_DATA, sizeof R36_DATA, "%s/data", R36_DIR);
-    }
+#if defined(__SWITCH__)
+    else snprintf(R36_DATA, sizeof R36_DATA, "sdmc:/switch/seq4all");
+#elif defined(__APPLE__)
+    else if (getenv("HOME")) snprintf(R36_DATA, sizeof R36_DATA, "%s/Library/Application Support/seq4all", getenv("HOME"));
+#elif defined(_WIN32)
+    else if (stat(beside, &st) != 0 && getenv("APPDATA")) snprintf(R36_DATA, sizeof R36_DATA, "%s\\seq4all", getenv("APPDATA"));
 #else
-    else snprintf(R36_DATA, sizeof R36_DATA, "%s/data", R36_DIR);
+    else if (stat(beside, &st) != 0 && !getenv("S4A_HANDHELD") && getenv("XDG_DATA_HOME")) snprintf(R36_DATA, sizeof R36_DATA, "%s/seq4all", getenv("XDG_DATA_HOME"));
+    else if (stat(beside, &st) != 0 && !getenv("S4A_HANDHELD") && getenv("HOME")) snprintf(R36_DATA, sizeof R36_DATA, "%s/.local/share/seq4all", getenv("HOME"));
 #endif
+    else snprintf(R36_DATA, sizeof R36_DATA, "%s", beside);
+    (void)st;
     mkdir_p(R36_DATA);
 }
 
@@ -77,235 +86,226 @@ static void data_paths(const char *argv0)
 static void shot_png(const char *path)
 {
     int w = CV.w, h = CV.h;
-    unsigned char *rgba = (unsigned char *)malloc((size_t)w * h * 4);
-    if (!rgba) return;
+    unsigned char *rgb = (unsigned char *)malloc((size_t)w * h * 3);
+    if (!rgb) return;
     for (int i = 0; i < w * h; i++) {
-        uint32_t p = CV.px[i];
-        rgba[i * 4 + 0] = (unsigned char)(p >> 16 & 255);
-        rgba[i * 4 + 1] = (unsigned char)(p >> 8 & 255);
-        rgba[i * 4 + 2] = (unsigned char)(p & 255);
-        rgba[i * 4 + 3] = 255;
+        rgb[i * 3] = (unsigned char)(CV.px[i] >> 16);
+        rgb[i * 3 + 1] = (unsigned char)(CV.px[i] >> 8);
+        rgb[i * 3 + 2] = (unsigned char)CV.px[i];
     }
-    stbi_write_png(path, w, h, 4, rgba, w * 4);
-    free(rgba);
+    stbi_write_png(path, w, h, 3, rgb, w * 3);
+    free(rgb);
     r36_log("shot %s (%dx%d)", path, w, h);
 }
 
 /* ------------------------------------------------------------------------------------------------ window --- */
-static void window_make(int w, int h, int fullscreen)
+static int canvas_make(void)                            /* the picture follows the window's size */
 {
-    if (tex) { SDL_DestroyTexture(tex); tex = 0; }
-    if (ren) { SDL_DestroyRenderer(ren); ren = 0; }
-    if (win) { SDL_DestroyWindow(win); win = 0; }
+    int w = 0, h = 0;
+    if (SDL_GetRendererOutputSize(ren, &w, &h) != 0 || w < 16 || h < 16) return tex != 0;
+    if (tex && w == R36_W && h == R36_H) return 1;
+    if (tex) SDL_DestroyTexture(tex);
     R36_W = w;
     R36_H = h;
+    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+    if (!tex) { r36_log("texture: %s", SDL_GetError()); return 0; }
+    draw_init(w, h);
+    ui_mark_dirty();
+    return 1;
+}
+static int window_make(int w, int h, int fullscreen)
+{
     win = SDL_CreateWindow("seq4all", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
-                           SDL_WINDOW_SHOWN | (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE) |
-                           SDL_WINDOW_ALLOW_HIGHDPI);
-    if (!win) {
-        r36_log("window: %s", SDL_GetError());
-        return;
-    }
+                           (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE) | SDL_WINDOW_ALLOW_HIGHDPI);
+    if (!win) { r36_log("window: %s", SDL_GetError()); return 0; }
+    SDL_SetWindowMinimumSize(win, 320, 240);
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
-    if (!fullscreen) SDL_ShowCursor(SDL_ENABLE);
-    if (!ren) {
-        r36_log("renderer: %s", SDL_GetError());
-        return;
-    }
-    SDL_GetRendererOutputSize(ren, &R36_W, &R36_H);
-    if (R36_W <= 0 || R36_H <= 0) { R36_W = w; R36_H = h; }
-    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, R36_W, R36_H);
-    if (!tex) r36_log("texture: %s", SDL_GetError());
-    draw_init(R36_W, R36_H);
-    layout_compute(R36_W, R36_H);
-    if (fullscreen) SDL_ShowCursor(SDL_DISABLE); else SDL_ShowCursor(SDL_ENABLE);
-    r36_log("cursor: %s", SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE ? "shown" : "hidden");
+    if (!ren) { r36_log("renderer: %s", SDL_GetError()); return 0; }
+    if (!canvas_make()) return 0;
+    SDL_ShowCursor(fullscreen ? SDL_DISABLE : SDL_ENABLE);
     r36_log("video: %s, %dx%d, pad %s", SDL_GetCurrentVideoDriver(), R36_W, R36_H, pad_name());
+    return 1;
 }
 
 /* ------------------------------------------------------------------------------------------------- script --- */
-typedef struct { uint32_t t; char cmd[12]; char arg[256]; } Cmd;
-static Cmd cmds[256];
+#define NCMD 4096
+typedef struct { uint32_t t; char cmd[12]; char arg[200]; } Cmd;
+static Cmd *cmds;
 static int ncmd, ci;
+static void cmd_add(uint32_t t, const char *c, const char *a)
+{
+    if (ncmd >= NCMD) { r36_log("script: too long"); return; }
+    cmds[ncmd].t = t;
+    snprintf(cmds[ncmd].cmd, sizeof cmds[ncmd].cmd, "%s", c);
+    snprintf(cmds[ncmd++].arg, sizeof cmds[0].arg, "%s", a);
+}
 static int bname(const char *s)
 {
-    static const char *const N[NPB] = {"A", "B", "X", "Y", "UP", "DOWN", "LEFT", "RIGHT", "L1", "R1", "L2", "R2", "L3", "R3",
-                                       "START", "SELECT"};
-    for (int i = 0; i < NPB; i++)
-        if (!strcasecmp(s, N[i])) return i;
+    static const char *const N[NPB] = {"A", "B", "X", "Y", "UP", "DOWN", "LEFT", "RIGHT", "L1", "R1", "L2", "R2", "L3", "R3", "START", "SELECT"};
+    for (int i = 0; i < NPB; i++) if (!strcmp(s, N[i])) return i;
     return -1;
 }
-static void script_parse(const char *s)
+static void script_parse(const char *s)                 /* "ms:command=argument,..." ; tap = down, S4A_TAP ms, up */
 {
-    char *dup = strdup(s), *sv = 0;
-    for (char *tok = strtok_r(dup, ",", &sv); tok; tok = strtok_r(0, ",", &sv)) {
-        char *colon = strchr(tok, ':'), *eq;
-        char c[12] = "";
-        const char *a = "";
-        if (!colon) continue;
+    uint32_t hold = getenv("S4A_TAP") ? (uint32_t)atoi(getenv("S4A_TAP")) : 70u;
+    cmds = (Cmd *)calloc(NCMD, sizeof *cmds);
+    while (cmds && *s) {
+        char tok[256], *colon, *eq;
+        size_t n = strcspn(s, ",");
+        snprintf(tok, sizeof tok, "%.*s", (int)(n < 255 ? n : 255), s);
+        s += n + (s[n] == ',');
+        if (!(colon = strchr(tok, ':'))) continue;
+        *colon++ = 0;
+        eq = strchr(colon, '=');
+        if (eq) *eq++ = 0;
         uint32_t t = (uint32_t)atoi(tok);
-        eq = strchr(colon + 1, '=');
-        if (eq) {
-            snprintf(c, sizeof c, "%.*s", (int)(eq - colon - 1), colon + 1);
-            a = eq + 1;
-        } else snprintf(c, sizeof c, "%s", colon + 1);
-        if (!strcmp(c, "tap")) {
-            if (ncmd < 256) {
-                snprintf(cmds[ncmd].cmd, sizeof cmds[ncmd].cmd, "down");
-                cmds[ncmd].t = t;
-                snprintf(cmds[ncmd].arg, sizeof cmds[ncmd].arg, "%s", a);
-                ncmd++;
-            }
-            if (ncmd < 256) {
-                snprintf(cmds[ncmd].cmd, sizeof cmds[ncmd].cmd, "up");
-                cmds[ncmd].t = t + 70;
-                snprintf(cmds[ncmd].arg, sizeof cmds[ncmd].arg, "%s", a);
-                ncmd++;
-            }
-        } else if (ncmd < 256) {
-            snprintf(cmds[ncmd].cmd, sizeof cmds[ncmd].cmd, "%s", c);
-            cmds[ncmd].t = t;
-            snprintf(cmds[ncmd].arg, sizeof cmds[ncmd].arg, "%s", a);
-            ncmd++;
-        }
+        if (!strcmp(colon, "tap")) { cmd_add(t, "down", eq ? eq : ""); cmd_add(t + hold, "up", eq ? eq : ""); }
+        else cmd_add(t, colon, eq ? eq : "");
     }
-    free(dup);
+}
+static void buttons(void)                               /* locked */
+{
+    pad_frame();
+    for (int p = 0; p < NPB; p++) {
+        if (PAD.pressed & BITP(p)) ui_press(p);
+        if (PAD.released & BITP(p)) ui_release(p);
+    }
+    PAD.pressed = PAD.released = 0;
 }
 static void script_run(uint32_t now)
 {
     while (ci < ncmd && cmds[ci].t <= now) {
         Cmd *c = &cmds[ci++];
-        int b = bname(c->arg);
-        if (!strcmp(c->cmd, "shot")) {       /* unlocked: a picture must not hold the clock */
+        int b = bname(c->arg), x = 0, y = 0, d = 0, i;
+        float v;
+        if (!strcmp(c->cmd, "shot")) {                  /* unlocked: a picture must not hold the clock */
             ui_draw_all();
             shot_png(c->arg);
             continue;
         }
+        if (!strcmp(c->cmd, "draw")) { ui_draw_all(); continue; }
         shell_lock();
-        if (!strcmp(c->cmd, "down") && b >= 0) pad_test_down(b);
-        else if (!strcmp(c->cmd, "up") && b >= 0) pad_test_up(b);
-        else if (!strcmp(c->cmd, "stick")) {
-            int i = atoi(c->arg);
-            const char *colon = strchr(c->arg, ':');
-            pad_test_stick(i, colon ? (float)atof(colon + 1) : 0.0f);
-        } else if (!strcmp(c->cmd, "tab")) {
-            int t = atoi(c->arg);
-            if (!t && c->arg[0] >= 'A' && c->arg[0] <= 'Z')
-                for (t = 0; t < NTABS; t++)
-                    if (!strcasecmp(c->arg, tab_name(t))) break;
-            tabs_enter(t, 1);
-        } else if (!strcmp(c->cmd, "midi")) midi_test_bytes(c->arg);
-        else if (!strcmp(c->cmd, "click")) {
-            int x, y;
-            if (sscanf(c->arg, "%d:%d", &x, &y) == 2) ui_click(x, y);
-        }
+        if (!strcmp(c->cmd, "down") && b >= 0) { pad_test_down(b); buttons(); }
+        else if (!strcmp(c->cmd, "up") && b >= 0) { pad_test_up(b); buttons(); }
+        else if (!strcmp(c->cmd, "stick")) { if (sscanf(c->arg, "%d:%f", &i, &v) == 2) pad_test_stick(i, v); }
+        else if (!strcmp(c->cmd, "tab")) tabs_enter(atoi(c->arg));
+        else if (!strcmp(c->cmd, "midi")) midi_test_bytes(c->arg);
+        else if (!strcmp(c->cmd, "press") && sscanf(c->arg, "%d:%d", &x, &y) == 2) ui_mouse_down(x, y);
+        else if (!strcmp(c->cmd, "move") && sscanf(c->arg, "%d:%d", &x, &y) == 2) ui_mouse_move(x, y);
+        else if (!strcmp(c->cmd, "release")) ui_mouse_up();
+        else if (!strcmp(c->cmd, "click") && sscanf(c->arg, "%d:%d", &x, &y) == 2) { ui_mouse_down(x, y); ui_mouse_up(); }
+        else if (!strcmp(c->cmd, "wheel") && sscanf(c->arg, "%d:%d:%d", &x, &y, &d) == 3) ui_wheel(x, y, d);
+        else if (!strcmp(c->cmd, "state")) ui_state();
         else if (!strcmp(c->cmd, "quit")) R36_QUIT = 1;
+        else r36_log("script: cannot do %s=%s", c->cmd, c->arg);
         shell_unlock();
     }
 }
 
+/* -------------------------------------------------------------------------------------------------- events --- */
+static void to_canvas(int *x, int *y)
+{
+    int w = 0, h = 0;
+    SDL_GetWindowSize(win, &w, &h);
+    if (w > 0 && h > 0) { *x = *x * CV.w / w; *y = *y * CV.h / h; }
+}
+static void event(const SDL_Event *e, int handheld)
+{
+    int x, y;
+    switch (e->type) {
+    case SDL_QUIT: R36_QUIT = 1; break;
+    case SDL_WINDOWEVENT:
+        if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) canvas_make();
+        ui_mark_dirty();
+        break;
+    case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET: ui_mark_dirty(); break;
+    case SDL_KEYDOWN:
+        if (e->key.repeat) break;
+        if (e->key.keysym.sym == SDLK_ESCAPE && !handheld) R36_QUIT = 1;
+        if (e->key.keysym.sym == SDLK_F11 && !handheld)
+            SDL_SetWindowFullscreen(win, SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+        break;
+    case SDL_MOUSEBUTTONDOWN:                           /* a touch arrives here too, as SDL's mouse */
+        if (e->button.button != SDL_BUTTON_LEFT) break;
+        x = e->button.x; y = e->button.y;
+        to_canvas(&x, &y);
+        ui_mouse_down(x, y);
+        break;
+    case SDL_MOUSEMOTION: x = e->motion.x; y = e->motion.y; to_canvas(&x, &y); ui_mouse_move(x, y); break;
+    case SDL_MOUSEBUTTONUP: if (e->button.button == SDL_BUTTON_LEFT) ui_mouse_up(); break;
+    case SDL_MOUSEWHEEL: SDL_GetMouseState(&x, &y); to_canvas(&x, &y); ui_wheel(x, y, e->wheel.y); break;
+    default: break;
+    }
+    pad_event(e);
+}
+
 int main(int argc, char **argv)
 {
-    const char *res = getenv("S4A_RES"), *full = getenv("S4A_FULLSCREEN"), *secs = getenv("S4A_SECONDS");
-    const char *script = getenv("S4A_SCRIPT");
-    int handheld = getenv("S4A_HANDHELD") != 0;
-    int fullscreen = 0, w = 720, h = 720;
-    (void)argc;
-    signal(SIGSEGV, on_crash);
-    signal(SIGBUS, on_crash);
-    signal(SIGABRT, on_crash);
-    data_paths(argv[0]);
+    const char *res = getenv("S4A_RES"), *full = getenv("S4A_FULLSCREEN"), *secs = getenv("S4A_SECONDS"), *script = getenv("S4A_SCRIPT");
+    int handheld = getenv("S4A_HANDHELD") != 0, fullscreen = full && atoi(full), w = 720, h = 720;
+    int slow = getenv("S4A_SLOW") ? atoi(getenv("S4A_SLOW")) : 0;       /* tests: a picture that takes this many ms */
+    SDL_DisplayMode dm;
+    (void)argc; (void)argv;
+#ifdef __SWITCH__
+    handheld = 1;
+#endif
+    CATCH(SIGSEGV); CATCH(SIGABRT);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    if (res && sscanf(res, "%dx%d", &w, &h) == 2) {
-        fullscreen = full && atoi(full) != 0;
-    } else if (handheld) {
-        SDL_DisplayMode dm;
-        if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0) { w = dm.w; h = dm.h; }
-        fullscreen = 1;
-    } else {
-        w = h = 720;
+    data_paths();
+    if (!(res && sscanf(res, "%dx%d", &w, &h) == 2)) {
+        int ok = SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0;
+        if (handheld) { fullscreen = 1; if (ok) { w = dm.w; h = dm.h; } }
+        else { w = 960; h = 768; if (ok && dm.h < 900) { h = dm.h * 8 / 10; w = h * 5 / 4; } }
     }
+    font_load();
     cfg_load();
     theme_apply(CFG.theme);
     midi_init();
     shell_init();
-    window_make(w, h, fullscreen);
-    font_load(R36_DIR);
     pad_init();
+    if (!window_make(w, h, fullscreen)) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "seq4all", SDL_GetError(), 0); SDL_Quit(); return 1; }
     if (CFG.midi_out_sel != 255) midi_out_open(CFG.midi_out_sel == 254 ? -2 : CFG.midi_out_sel);
     if (CFG.midi_in_sel != 255) midi_in_open(CFG.midi_in_sel == 254 ? -2 : CFG.midi_in_sel);
     tabs_init();
     if (script) script_parse(script);
     ui_init();
-    r36_log("seq4all R36 %s, data %s, engine %s", R36_VERSION, R36_DATA, S4A_VERSION);
-    t0 = r36_ms();
-    {
-        uint32_t lastp = t0;
-        int slow = getenv("S4A_SLOW") ? atoi(getenv("S4A_SLOW")) : 0;   /* tests: a picture that takes this many ms */
-        shell_start();
-        uint32_t end = secs ? (uint32_t)atoi(secs) * 1000u : 0;
-        while (!R36_QUIT) {
-            SDL_Event e;
-            while (SDL_PollEvent(&e)) {
-                if (e.type == SDL_QUIT) R36_QUIT = 1;
-                else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_RESIZED) {
-                    char b[32];
-                    snprintf(b, sizeof b, "%dx%d", e.window.data1, e.window.data2);
-                    setenv("S4A_RES", b, 1);
-                    window_make(e.window.data1, e.window.data2, fullscreen);
-                } else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_ENTER && !fullscreen) {
-                    SDL_ShowCursor(SDL_ENABLE);
-                } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) R36_QUIT = 1;
-                else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
-                    int ww = 0, wh = 0;
-                    SDL_GetWindowSize(win, &ww, &wh);
-                    shell_lock();
-                    ui_click(ww > 0 ? e.button.x * CV.w / ww : e.button.x,
-                             wh > 0 ? e.button.y * CV.h / wh : e.button.y);
-                    shell_unlock();
-                }
-                pad_event(&e);
-            }
-            uint32_t now = r36_ms();
-            if (script) script_run(now);
-            shell_lock();
-            pad_frame();
-            if (PAD.pressed || PAD.released) {
-                for (int p = 0; p < NPB; p++) {
-                    if (PAD.pressed & BITP(p)) ui_press(p);
-                    if (PAD.released & BITP(p)) ui_release(p);
-                }
-                PAD.pressed = PAD.released = 0;
-            }
-            midi_watch();
-            ui_step();
-            shell_unlock();
-            shell_flush();
-            if (ui_frame()) {
-                if (slow) SDL_Delay((Uint32)slow);
-                SDL_UpdateTexture(tex, NULL, CV.px, CV.w * 4);
-                SDL_RenderClear(ren);
-                SDL_RenderCopy(ren, tex, NULL, NULL);
-                SDL_RenderPresent(ren);
-                lastp = now;
-            } else {
-                uint32_t idle = now - lastp;
-                if (idle < 8u) SDL_Delay(1);
-                else SDL_Delay(4);
-            }
-            if (end && now - t0 > end) R36_QUIT = 1;
-        }
+    r36_log("seq4all %s, data %s", R36_VERSION, R36_DATA);
+    uint32_t t0 = r36_ms(), end = secs ? (uint32_t)atoi(secs) * 1000u : 0;
+    shell_start();
+    while (!R36_QUIT) {
+        SDL_Event e;
+        uint32_t now;
+        shell_lock();
+        while (SDL_PollEvent(&e)) event(&e, handheld);
+        shell_unlock();
+        now = r36_ms();
+        if (script) script_run(now - t0);
+        shell_lock();
+        buttons();
+        midi_watch();
+        ui_step();
+        shell_unlock();
+        shell_flush();
+        if (tex && ui_frame()) {
+            if (slow) SDL_Delay((Uint32)slow);
+            SDL_UpdateTexture(tex, NULL, CV.px, CV.w * 4);
+            SDL_RenderClear(ren);
+            SDL_RenderCopy(ren, tex, NULL, NULL);
+            SDL_RenderPresent(ren);
+        } else SDL_Delay(4);
+        if (end && now - t0 > end) R36_QUIT = 1;
     }
     r36_log("quitting");
     shell_stop();
-    clock_stop();                            /* no note is left hanging on the synths */
+    clock_stop();                                       /* no note is left hanging on the synths */
     shell_autosave();
     shell_save_settings();
     cfg_flush(1);
@@ -316,5 +316,6 @@ int main(int argc, char **argv)
     if (ren) SDL_DestroyRenderer(ren);
     if (win) SDL_DestroyWindow(win);
     SDL_Quit();
+    free(cmds);
     return 0;
 }
