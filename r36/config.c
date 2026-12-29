@@ -17,7 +17,7 @@ void cfg_defaults(void)
 {
     memset(&CFG, 0, sizeof CFG);
     CFG.magic = CFG_MAGIC;
-    CFG.version = 2;
+    CFG.version = 3;
     CFG.tab = TAB_PERFORM;
     CFG.key = 9;                 /* A, as the engine starts */
     CFG.scale = SC_AEOLIAN;
@@ -187,6 +187,15 @@ static void cfg_migrate(void)
         for (int i = 0; i < NTABS; i++) CFG.tab_on[i] = 1;
         CFG.version = 2;
     }
+    if (CFG.version < 3) {
+        /* v3 puts BREAKBEAT before SETTINGS, and daw4all's eight themes before the old five (CLASSIC becomes DAW DARK) */
+        if (CFG.tab == 7) CFG.tab = TAB_SETTINGS;
+        CFG.tab_on[TAB_BREAKS] = CFG.tab_on[TAB_SETTINGS] = 1;
+        CFG.tab_oct[TAB_BREAKS] = 0;
+        if (CFG.theme > 0 && CFG.theme < 5) CFG.theme = (uint8_t)(CFG.theme + 8);
+        CFG.tab_oct[TAB_BUBBLES] = 0;      /* it was hardly heard before 0.12: +3 is now three octaves up */
+        CFG.version = 3;
+    }
     if (CFG.tab >= NTABS) CFG.tab = TAB_PERFORM;
     if (CFG.n_song < 1 || CFG.n_song > NSONGBLK) CFG.n_song = 1;
     for (int i = 0; i < CFG.n_song; i++) {
@@ -196,14 +205,24 @@ static void cfg_migrate(void)
         if (CFG.song[i].energy < 25) CFG.song[i].energy = 0;   /* form_init fills the type's default */
     }
 }
-void cfg_save(void)
+static uint32_t save_at;
+void cfg_save(void) { save_at = r36_ms() | 1u; }
+static void cfg_write(void);
+void cfg_flush(int now)
 {
-    char path[1200];
+    if (!now && (!save_at || (int32_t)(r36_ms() - save_at) < 250)) return;
+    save_at = 0;
+    cfg_write();
+}
+static void cfg_write(void)
+{
+    char path[1200], tmp[1210];
     FILE *f;
     snprintf(path, sizeof path, "%s/port.conf", R36_DATA);
-    f = fopen(path, "w");
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    f = fopen(tmp, "w");
     if (!f) { r36_log("cannot write %s", path); return; }
-    fprintf(f, "# seq4all R36: written by SETTINGS > BUTTONS / MIDI (delete for the defaults)\nversion=2\n");
+    fprintf(f, "# seq4all R36: written by SETTINGS > BUTTONS / MIDI (delete for the defaults)\nversion=3\n");
     fprintf(f, "tab=%d\nkey=%d\nscale=%d\noctave=%d\ncolour=%d\nvelocity=%d\nlatch=%d\ntheme=%d\n", CFG.tab, CFG.key, CFG.scale,
             CFG.octave, CFG.colour, CFG.velocity, CFG.latch, CFG.theme);
     for (int i = 0; i < NTABS; i++)
@@ -221,5 +240,6 @@ void cfg_save(void)
         fprintf(f, "%s%s:%d:%d:%d", i ? ";" : "", CFG.midi[i].type ? "cc" : "note",
                 CFG.midi[i].ch == 255 ? 0 : CFG.midi[i].ch + 1, CFG.midi[i].num, CFG.midi[i].act);
     fprintf(f, "\n");
-    fclose(f);
+    if (fclose(f) == 0) file_replace(tmp, path);
+    else r36_log("cannot write %s", path);
 }

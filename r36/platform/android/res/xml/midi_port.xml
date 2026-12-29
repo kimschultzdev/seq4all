@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<devices>
+ <device manufacturer="Kim Schultz" product="seq4all" tags="sequencer">
+  <output-port name="MIDI OUT"/>
+ </device>
+</devices>

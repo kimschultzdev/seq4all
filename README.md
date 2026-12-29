@@ -6,19 +6,23 @@ over MIDI (USB, Bluetooth, and USB host for a synth plugged into the FM-1). Cute
 By **Kim Schultz** · [@kimschultz.jpg](https://instagram.com/kimschultz.jpg) · [kimschultz.com.br](https://kimschultz.com.br)
 Licence: GPL-3.0-or-later. Bug reports: Instagram **@kimschultz.jpg**.
 
-## On the R36 Ultra (and other PortMaster handhelds)
+## On handhelds, computers and in a DAW
 
-The same engine now runs as a native Linux program with a new 720x720 controller-first interface: eight tabs on
-L1/R1, the gamepad as an instrument on PERFORM, a song form on SONG that decides which engines play in each
-section, a menu everywhere else, and USB MIDI in and out with a learnt map. It is a recompile, not an emulator:
-`r36/`. SELECT+A turns a tab on/off, SELECT+LEFT/RIGHT changes its channel, SELECT+UP/DOWN changes that tab's
-octave, and SETTINGS > THEME has five palettes. The same tree builds a native Apple Silicon macOS app with
-CoreMIDI, mouse clicks, keyboard and paired controllers. Build the R36 with `make -C r36 aarch64` / `make -C r36
-port`, and the Mac app with `make -C r36 macapp`.
+The same engine is also an app: for the **R36 Ultra** and other PortMaster handhelds, **macOS** (Apple Silicon and
+Intel), **Windows**, **Linux**, **Android** and **Nintendo Switch** (without sound: homebrew has no MIDI there), and a **VST3**
+instrument for a DAW. It looks and handles like [daw4all](https://github.com/kimschultzdev/daw4all): nine tabs that say
+ON, PLAYING or OFF, hold SELECT for the tab, hold START for the project. PERFORM turns the buttons into an instrument,
+SONG arranges the engines in blocks. The mouse and fingers reach everything too.
+**Download it from the [latest release](https://github.com/kimschultzdev/seq4all/releases/latest).** The app is in `r36/`; see [r36/README.md](r36/README.md) and every button in
+[r36/docs/BUTTONS.txt](r36/docs/BUTTONS.txt).
 
-![seq4all on the R36](r36/docs/img/perform.png)
+![STEPS in the app](r36/docs/img/steps.png)
 
-![five themes](r36/docs/img/themes.png)
+![BREAKBEAT by touch, in the shape of a phone](r36/docs/img/touch.png)
+
+![thirteen themes](r36/docs/img/themes.png)
+
+## On the FM-1
 
 ![STEPS](docs/img/steps.png) ![MOODS in music nerd words](docs/img/moods-nerd.png) ![DRUMMER](docs/img/drummer.png)
 

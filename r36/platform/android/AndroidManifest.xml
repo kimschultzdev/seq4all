@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.kimschultz.seq4all">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+ <uses-feature android:name="android.software.midi" android:required="true"/>
+ <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+ <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+ <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
+ <application android:label="seq4all" android:icon="@mipmap/icon" android:appCategory="audio"
+   android:allowBackup="false" android:extractNativeLibs="true"
+   android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+  <activity android:name=".Seq4all" android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|touchscreen|density|fontScale|fontWeightAdjustment|colorMode|mcc|mnc|grammaticalGender"
+    android:screenOrientation="sensorLandscape" android:launchMode="singleTask" android:exported="true">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity>
+  <service android:name=".MidiPort" android:permission="android.permission.BIND_MIDI_DEVICE_SERVICE" android:exported="true">
+   <intent-filter><action android:name="android.media.midi.MidiDeviceService"/></intent-filter>
+   <meta-data android:name="android.media.midi.MidiDeviceService" android:resource="@xml/midi_port"/>
+  </service>
+ </application>
+</manifest>

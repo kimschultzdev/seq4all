@@ -132,6 +132,7 @@ static volatile uint32_t acc;        /* tempo accumulator, units of 1/600000 pul
 static volatile uint32_t free_acc, free_pulse;   /* for clock out while stopped */
 static uint32_t gen;                 /* next pulse to generate */
 static uint32_t ext_last_ms, ext_beat_ms[24], ext_seen_ms;
+static int ext_bpm_x16;
 static volatile uint32_t ext_count;  /* F8s since start */
 static uint8_t ext_n, ext_port;
 static volatile uint32_t ext_acc;
@@ -276,11 +277,16 @@ void clock_midi_in(uint8_t st, uint8_t d1, uint8_t d2, int port)
                 if (d < 200) ext_period_x16 = (ext_period_x16 * 7 + d * 16) / 8;
             }
             ext_last_ms = now;
+            uint32_t beat = now - ext_beat_ms[ext_n % 24];       /* 24 ticks ago, before this one takes its place */
             ext_beat_ms[ext_n % 24] = now;
             ext_n++;
-            if (ext_n >= 24) {
-                uint32_t beat = now - ext_beat_ms[ext_n % 24];
-                if (beat > 0 && beat < 3000) T.bpm10 = (uint16_t)CLAMP(600000u / beat, 400, 3000);
+            if (ext_n > 24) {
+                if (beat > 0 && beat < 3000) {              /* small wobble is the cable, not the tempo: ease into it */
+                    int v = CLAMP((int)(600000u / beat), 400, 3000), d = v - T.bpm10;
+                    if (d > 40 || d < -40) ext_bpm_x16 = v * 16;
+                    else ext_bpm_x16 += (v * 16 - ext_bpm_x16) / 16;
+                    T.bpm10 = (uint16_t)((ext_bpm_x16 + 8) / 16);
+                }
             }
             if (T.running) {
                 ext_count++;
@@ -469,6 +475,18 @@ void out_release_part(int part)
         } else {
             i++;
         }
+    }
+    pf_unlock(f);
+}
+/* STEPS queues 12 pulses early: an engine that stops on a bar line would still play the first beat after it */
+void out_cancel(int src, uint32_t from)
+{
+    uint32_t f = pf_lock();
+    for (int i = 0; i < NEV; i++) {
+        if (ev[i].state != 1 || ev[i].src != src || (ev[i].st & 0xF0) != 0x90 || (int32_t)(ev[i].at - from) < 0) continue;
+        for (int k = 0; k < NEV; k++)
+            if (ev[k].state == 1 && ev[k].inst == ev[i].inst && (ev[k].st & 0xF0) == 0x80) ev[k].state = 0;
+        ev[i].state = 0;
     }
     pf_unlock(f);
 }

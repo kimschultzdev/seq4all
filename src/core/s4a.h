@@ -10,7 +10,7 @@
 #include "s4a_platform.h"
 
 #define S4A_NAME "seq4all"
-#define S4A_VERSION "0.11"
+#define S4A_VERSION "0.20"
 #define S4A_CREDIT "Kim Schultz"
 #define S4A_CREDIT2 "@kimschultz.jpg"
 #define S4A_CREDIT3 "kimschultz.com.br"
@@ -145,6 +145,7 @@ int out_part_ch(int part);
 int out_drum_note(int voice, int *ch);
 uint32_t out_activity(int part);     /* ms of the last note on the part */
 void out_release_part(int part);     /* the part's sounding notes off now */
+void out_cancel(int src, uint32_t from);   /* forget the notes engine src has queued from pulse `from` on */
 
 /* capture: the generators' last bars, for REC */
 #define CAP_MAX 512

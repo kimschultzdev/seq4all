@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<devices>
+ <device manufacturer="seq4all tests" product="Test Synth">
+  <input-port name="in"/>
+  <output-port name="keys"/>
+ </device>
+</devices>

@@ -3,14 +3,15 @@
  * input: the R36's gamepad, read by physical position from the firmware's own button map (the launcher exports it),
  * or as an SDL game controller on other firmwares. A keyboard drives it on the desktop, and a test script drives
  * both for screenshots. The sticks are polled: their turns become the four knobs on the menu pages and the
- * performance's key/octave/colour/velocity on PERFORM. */
+ * pads' key, octave, extensions and velocity on PERFORM. */
 #include "r36.h"
 
 Pad PAD;
 static uint32_t prev_down;
 static int raw_mode;
 static SDL_Joystick *joy;
-static SDL_GameController *gc;
+static SDL_GameController *gcs[8], *gc;  /* all of them are listened to: a phone counts some keyboards and remotes as one */
+static int n_gc;                         /* gc: the first, 0 = there is none */
 static char name_buf[64] = "none";
 
 /* the raw button each physical button is, from the firmware's map */
@@ -34,32 +35,79 @@ static float envf(const char *k, float def)
 }
 static int has_env(const char *k) { const char *v = getenv(k); return v && *v; }
 
-static int keyboard_bit(SDL_Scancode sc)
+/* daw4all's keys */
+static int keyboard_bit(SDL_Keycode k)
 {
-    switch (sc) {
-    case SDL_SCANCODE_UP: return PB_UP;
-    case SDL_SCANCODE_DOWN: return PB_DOWN;
-    case SDL_SCANCODE_LEFT: return PB_LEFT;
-    case SDL_SCANCODE_RIGHT: return PB_RIGHT;
-    case SDL_SCANCODE_A: return PB_A;
-    case SDL_SCANCODE_B: return PB_B;
-    case SDL_SCANCODE_X: return PB_X;
-    case SDL_SCANCODE_Y: return PB_Y;
-    case SDL_SCANCODE_Q: return PB_L1;
-    case SDL_SCANCODE_W: return PB_R1;
-    case SDL_SCANCODE_1: return PB_L2;
-    case SDL_SCANCODE_2: return PB_R2;
-    case SDL_SCANCODE_3: return PB_L3;
-    case SDL_SCANCODE_4: return PB_R3;
-    case SDL_SCANCODE_RETURN:
-    case SDL_SCANCODE_SPACE: return PB_START;
-    case SDL_SCANCODE_BACKSPACE: return PB_SELECT;
+    switch (k) {
+    case SDLK_UP: return PB_UP;
+    case SDLK_DOWN: return PB_DOWN;
+    case SDLK_LEFT: return PB_LEFT;
+    case SDLK_RIGHT: return PB_RIGHT;
+    case SDLK_z: return PB_A;
+    case SDLK_x: return PB_B;
+    case SDLK_s: return PB_X;
+    case SDLK_a: return PB_Y;
+    case SDLK_q: return PB_L1;
+    case SDLK_w: return PB_R1;
+    case SDLK_1: return PB_L2;
+    case SDLK_2: return PB_R2;
+    case SDLK_3: return PB_L3;
+    case SDLK_4: return PB_R3;
+    case SDLK_RETURN: case SDLK_SPACE: return PB_START;
+    case SDLK_LSHIFT: case SDLK_RSHIFT: return PB_SELECT;
     default: return -1;
     }
 }
+/* by position, as in daw4all: right = A, bottom = B, top = X, left = Y (the handheld's labels) */
+static int gc_bit(int b)
+{
+    static const int8_t T_[SDL_CONTROLLER_BUTTON_MAX] = {
+        [SDL_CONTROLLER_BUTTON_A] = PB_B + 1, [SDL_CONTROLLER_BUTTON_B] = PB_A + 1, [SDL_CONTROLLER_BUTTON_X] = PB_Y + 1,
+        [SDL_CONTROLLER_BUTTON_Y] = PB_X + 1, [SDL_CONTROLLER_BUTTON_BACK] = PB_SELECT + 1, [SDL_CONTROLLER_BUTTON_START] = PB_START + 1,
+        [SDL_CONTROLLER_BUTTON_LEFTSTICK] = PB_L3 + 1, [SDL_CONTROLLER_BUTTON_RIGHTSTICK] = PB_R3 + 1,
+        [SDL_CONTROLLER_BUTTON_LEFTSHOULDER] = PB_L1 + 1, [SDL_CONTROLLER_BUTTON_RIGHTSHOULDER] = PB_R1 + 1,
+        [SDL_CONTROLLER_BUTTON_DPAD_UP] = PB_UP + 1, [SDL_CONTROLLER_BUTTON_DPAD_DOWN] = PB_DOWN + 1,
+        [SDL_CONTROLLER_BUTTON_DPAD_LEFT] = PB_LEFT + 1, [SDL_CONTROLLER_BUTTON_DPAD_RIGHT] = PB_RIGHT + 1};
+    return b >= 0 && b < SDL_CONTROLLER_BUTTON_MAX ? T_[b] - 1 : -1;
+}
+static uint32_t key_down, tapped;       /* tapped: pressed since the last frame, even if it is already up again */
 static int gc_button(SDL_GameControllerButton b)
 {
-    return gc && SDL_GameControllerGetButton(gc, b) ? 1 : 0;
+    for (int i = 0; i < n_gc; i++) if (SDL_GameControllerGetButton(gcs[i], b)) return 1;
+    return 0;
+}
+static int gc_axis(SDL_GameControllerAxis a)            /* of the pad that pushes it furthest */
+{
+    int v = 0;
+    for (int i = 0; i < n_gc; i++) { int k = SDL_GameControllerGetAxis(gcs[i], a); if (abs(k) > abs(v)) v = k; }
+    return v;
+}
+static void gc_name(SDL_GameController *c)
+{
+    const char *n = c ? SDL_GameControllerName(c) : "keyboard";
+    snprintf(name_buf, sizeof name_buf, "%s", n ? n : "gamepad");
+}
+static int gc_add(int index)
+{
+    SDL_GameController *c = n_gc < 8 && SDL_IsGameController(index) ? SDL_GameControllerOpen(index) : 0;
+    if (!c) return 0;
+    for (int i = 0; i < n_gc; i++) if (gcs[i] == c) { SDL_GameControllerClose(c); return 0; }      /* SDL tells of the first ones twice */
+    gcs[n_gc++] = c;
+    gc = gcs[0];
+    gc_name(c);
+    return 1;
+}
+static int gc_remove(SDL_JoystickID id)
+{
+    for (int i = 0; i < n_gc; i++)
+        if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gcs[i])) == id) {
+            SDL_GameControllerClose(gcs[i]);
+            gcs[i] = gcs[--n_gc];
+            gc = n_gc ? gcs[0] : 0;
+            gc_name(gc);
+            return 1;
+        }
+    return 0;
 }
 static int raw_button(int b)
 {
@@ -96,42 +144,61 @@ void pad_init(void)
     axis_inv[3] = envf("S4A_INVERT_RY", 1) != 0 ? -1.f : 1.f;
     hat_dpad = envi("S4A_HAT", 1);
     if (!raw_mode)
-        for (int i = 0; i < SDL_NumJoysticks() && !gc; i++)
-            if (SDL_IsGameController(i)) gc = SDL_GameControllerOpen(i);
+        for (int i = 0; i < SDL_NumJoysticks(); i++) gc_add(i);
     if (raw_mode && SDL_NumJoysticks() > 0) joy = SDL_JoystickOpen(0);
     if (!joy && !gc && SDL_NumJoysticks() > 0) joy = SDL_JoystickOpen(0);
-    if (gc) snprintf(name_buf, sizeof name_buf, "%s", SDL_GameControllerName(gc));
+    if (gc) gc_name(gc);
     else if (joy) snprintf(name_buf, sizeof name_buf, "%s", SDL_JoystickName(joy));
     else snprintf(name_buf, sizeof name_buf, "keyboard");
     r36_log("pad: %s (%s, %d buttons, %d axes)", name_buf, raw_mode ? "firmware map" : gc ? "game controller" : "raw",
             joy ? SDL_JoystickNumButtons(joy) : 0, joy ? SDL_JoystickNumAxes(joy) : 0);
     memset(&PAD, 0, sizeof PAD);
+    prev_down = key_down = tapped = test_down = 0;
+    PAD.kb = !joy && !gc && !getenv("S4A_HANDHELD");
 }
 const char *pad_name(void) { return name_buf; }
 void pad_shutdown(void)
 {
-    if (gc) SDL_GameControllerClose(gc);
+    while (n_gc) SDL_GameControllerClose(gcs[--n_gc]);
     if (joy) SDL_JoystickClose(joy);
     gc = NULL;
     joy = NULL;
 }
 void pad_event(const SDL_Event *e)
 {
+    int p;
+    switch (e->type) {
+    case SDL_KEYDOWN:
+    case SDL_KEYUP:
+        if (e->key.keysym.sym == SDLK_AC_BACK) {        /* Android's Back, a gesture or a key: B, as one short press */
+            if (e->type == SDL_KEYDOWN && !e->key.repeat) tapped |= BITP(PB_B);
+            break;
+        }
+        p = keyboard_bit(e->key.keysym.sym);
+        if (p < 0) break;
+        if (e->type == SDL_KEYDOWN) { key_down |= BITP(p); if (!e->key.repeat) tapped |= BITP(p); PAD.kb = 1; if (PAD.ptr == 2) PAD.ptr = 0; }
+        else key_down &= ~BITP(p);
+        break;
+    case SDL_WINDOWEVENT: if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) key_down = 0; break;
+    case SDL_CONTROLLERBUTTONDOWN:
+        p = gc && !raw_mode ? gc_bit(e->cbutton.button) : -1;
+        if (p >= 0) {
+            tapped |= BITP(p);
+            PAD.kb = PAD.ptr = 0;
+            if (n_gc > 1) gc_name(SDL_GameControllerFromInstanceID(e->cbutton.which));
+        }
+        break;
+    case SDL_JOYBUTTONDOWN:
+        if (!joy) break;
+        PAD.kb = PAD.ptr = 0;
+        for (p = 0; p < NPB; p++) if (raw_btn[p] == e->jbutton.button) tapped |= BITP(p);
+        break;
+    default: break;
+    }
     if (e->type == SDL_CONTROLLERDEVICEADDED && !raw_mode) {
-        if (!gc) {
-            gc = SDL_GameControllerOpen(e->cdevice.which);
-            if (gc) {
-                snprintf(name_buf, sizeof name_buf, "%s", SDL_GameControllerName(gc));
-                r36_log("pad: %s (game controller, hot-plugged)", name_buf);
-            }
-        }
+        if (gc_add(e->cdevice.which)) { PAD.kb = 0; r36_log("pad: %s (game controller, hot-plugged)", name_buf); }
     } else if (e->type == SDL_CONTROLLERDEVICEREMOVED && !raw_mode) {
-        if (gc) {
-            SDL_GameControllerClose(gc);
-            gc = NULL;
-            snprintf(name_buf, sizeof name_buf, "keyboard");
-            r36_log("pad: controller removed, keyboard");
-        }
+        if (gc_remove(e->cdevice.which)) r36_log("pad: controller removed, now %s", name_buf);
     }
 }
 
@@ -144,7 +211,7 @@ static float axis(int i)
     else if (gc) {
         SDL_GameControllerAxis a = i == 0 ? SDL_CONTROLLER_AXIS_LEFTX : i == 1 ? SDL_CONTROLLER_AXIS_LEFTY
                                   : i == 2 ? SDL_CONTROLLER_AXIS_RIGHTX : SDL_CONTROLLER_AXIS_RIGHTY;
-        v = (float)SDL_GameControllerGetAxis(gc, a) / 32767.0f * axis_inv[i];
+        v = (float)gc_axis(a) / 32767.0f * axis_inv[i];
     }
     k = SDL_GetKeyboardState(NULL);
     if (i == 0) v += (k[SDL_SCANCODE_L] - k[SDL_SCANCODE_J]) * 0.75f;
@@ -156,8 +223,7 @@ static float axis(int i)
 void pad_frame(void)
 {
     uint32_t now = 0;
-    const Uint8 *k = SDL_GetKeyboardState(NULL);
-    if (raw_mode && joy) {
+    if (joy) {
         for (int p = 0; p < NPB; p++)
             if (raw_button(raw_btn[p])) now |= BITP(p);
         if (hat_dpad) {
@@ -175,31 +241,13 @@ void pad_frame(void)
         }
     }
     if (gc) {
-        if (gc_button(SDL_CONTROLLER_BUTTON_A)) now |= BITP(PB_A);
-        if (gc_button(SDL_CONTROLLER_BUTTON_B)) now |= BITP(PB_B);
-        if (gc_button(SDL_CONTROLLER_BUTTON_X)) now |= BITP(PB_X);
-        if (gc_button(SDL_CONTROLLER_BUTTON_Y)) now |= BITP(PB_Y);
-        if (gc_button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) now |= BITP(PB_L1);
-        if (gc_button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) now |= BITP(PB_R1);
-        if (gc_button(SDL_CONTROLLER_BUTTON_LEFTSTICK)) now |= BITP(PB_L3);
-        if (gc_button(SDL_CONTROLLER_BUTTON_RIGHTSTICK)) now |= BITP(PB_R3);
-        if (gc_button(SDL_CONTROLLER_BUTTON_START)) now |= BITP(PB_START);
-        if (gc_button(SDL_CONTROLLER_BUTTON_BACK)) now |= BITP(PB_SELECT);
-        if (gc_button(SDL_CONTROLLER_BUTTON_DPAD_UP)) now |= BITP(PB_UP);
-        if (gc_button(SDL_CONTROLLER_BUTTON_DPAD_DOWN)) now |= BITP(PB_DOWN);
-        if (gc_button(SDL_CONTROLLER_BUTTON_DPAD_LEFT)) now |= BITP(PB_LEFT);
-        if (gc_button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) now |= BITP(PB_RIGHT);
-        if (SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 8000) now |= BITP(PB_L2);
-        if (SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8000) now |= BITP(PB_R2);
-    } else if (joy && !raw_mode) {
-        for (int p = 0; p < NPB && p < SDL_JoystickNumButtons(joy); p++)
-            if (SDL_JoystickGetButton(joy, p)) now |= BITP(p);
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+            if (gc_bit(b) >= 0 && gc_button((SDL_GameControllerButton)b)) now |= BITP(gc_bit(b));
+        if (gc_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 8000) now |= BITP(PB_L2);
+        if (gc_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8000) now |= BITP(PB_R2);
     }
-    for (int sc = 0; sc < SDL_NUM_SCANCODES; sc++)
-        if (k[sc]) {
-            int p = keyboard_bit((SDL_Scancode)sc);
-            if (p >= 0) now |= BITP(p);
-        }
+    now |= key_down | tapped;
+    tapped = 0;
     now |= test_down;
     PAD.down = now;
     PAD.pressed = now & ~prev_down;
@@ -220,7 +268,7 @@ void pad_frame(void)
         if (i == 3) PAD.ry = v;
     }
 }
-void pad_test_down(int p) { if (p >= 0 && p < NPB) test_down |= BITP(p); }
+void pad_test_down(int p) { if (p >= 0 && p < NPB) { test_down |= BITP(p); PAD.kb = PAD.ptr = 0; } }
 void pad_test_up(int p) { if (p >= 0 && p < NPB) test_down &= ~BITP(p); }
 void pad_test_stick(int i, float v)
 {

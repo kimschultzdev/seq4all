@@ -3,6 +3,16 @@
  * shell: the seq4all engine's side of the port. It is the firmware's app.c without the FM-1's screen and panel:
  * the mode scheduler, the tricks, live keys, the project blobs, the store and the MIDI output. The engines
  * (src/core) are recompiled as they are; this file only gives them a Linux handheld to live on. */
+#ifdef __ANDROID__
+#include <sys/resource.h>
+#endif
+#if defined(__APPLE__) && !defined(S4A_PLUGIN)
+#define panic mach_panic                 /* the engine has a panic() too */
+#include <mach/mach.h>
+#include <mach/mach_time.h>
+#include <mach/thread_policy.h>
+#undef panic
+#endif
 #include "r36.h"
 #include "ui.h"
 
@@ -10,6 +20,37 @@ uint16_t s4a_band[240 * S4A_BAND_H];
 uint32_t now_ms, frame_no;
 int cur_mode = M_HUB;
 Engine *ENG[NMODES] = {&E_STEPS, &E_BUBBLES, &E_MOODS, &E_TUNES, &E_SONG, &E_DICE, &E_BREAKS, 0};
+
+/* ------------------------------------------------------------------------------------------ lock and files --- */
+/* one recursive lock between the timing thread and the main one. Files are written without it: a slow card must
+ * never hold the clock. */
+static SDL_mutex *mu;
+static int main_has;                     /* the main thread is inside shell_lock() */
+uint32_t pf_lock(void) { if (mu) SDL_LockMutex(mu); return 0; }
+void pf_unlock(uint32_t f) { (void)f; if (mu) SDL_UnlockMutex(mu); }
+void shell_lock(void) { pf_lock(); main_has = 1; }
+void shell_unlock(void) { main_has = 0; pf_unlock(0); }
+static int io_begin(void) { int h = main_has; if (h) shell_unlock(); return h; }
+static void io_end(int h) { if (h) shell_lock(); }
+int file_replace(const char *tmp, const char *dst)
+{
+    if (rename(tmp, dst) == 0) return 0;
+    remove(dst);                         /* Windows and the Switch do not rename over a file */
+    return rename(tmp, dst);
+}
+static int file_write(const char *path, const void *p, int n)
+{
+    char tmp[1400];
+    int ok;
+    FILE *f;
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    f = fopen(tmp, "wb");
+    if (!f) return -1;
+    ok = n <= 0 || fwrite(p, 1, (size_t)n, f) == (size_t)n;
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) { remove(tmp); return -1; }
+    return file_replace(tmp, path);
+}
 
 /* ------------------------------------------------------------------------------------------------ the toast --- */
 static char toast_a[40], toast_b[48];
@@ -67,10 +108,10 @@ void shell_engine_force(int m, int on)      /* the song form's start/stop: at on
 int app_engine_visible(const Engine *e) { return cur_mode < NMODES && ENG[cur_mode] == e; }
 int app_trick_held(void) { return -1; }
 int shell_running(int m) { return m >= 0 && m < NMODES && ENG[m] ? (ENG[m]->running || pending_on[m]) : 0; }
-int shell_mode(void) { return cur_mode; }
 
 void app_pulse(uint32_t p)
 {
+    if (form_pulse(p)) return;
     int q = app_launch_pulses();
     if (q == 0 || p % (uint32_t)q == 0)
         for (int m = 0; m < NMODES; m++)
@@ -92,6 +133,7 @@ void app_pulse(uint32_t p)
 }
 void app_transport(int running)
 {
+    form_transport(running, clock_gen());
     for (int m = 0; m < NMODES; m++) {
         Engine *e = ENG[m];
         if (!e) continue;
@@ -100,23 +142,6 @@ void app_transport(int running)
         if (running && e->start) e->start();
         if (!running && e->stop) e->stop();
     }
-}
-void shell_enter_mode(int m)
-{
-    if (m < 0 || m >= NMODES) { cur_mode = m; return; }
-    if (m == M_SETTINGS || !ENG[m]) { cur_mode = m; return; }
-    if (S.stop_others)
-        for (int k = 0; k < NMODES; k++)
-            if (k != m && ENG[k] && !(m == M_SONG && (k == M_MOODS || k == M_TUNES))) engine_set_running(k, 0);
-    if (m == M_SONG) { engine_set_running(M_MOODS, 0); engine_set_running(M_TUNES, 0); }
-    if (m == M_MOODS || m == M_TUNES) engine_set_running(M_SONG, 0);
-    engine_set_running(m, 1);
-    cur_mode = m;
-}
-void shell_engine_toggle(int m)
-{
-    if (m < 0 || m >= NMODES || !ENG[m]) return;
-    engine_set_running(m, !(ENG[m]->running || pending_on[m]));
 }
 void shell_feed(int mode, const Input *in, uint32_t pressed, uint32_t released, uint32_t kdown, uint32_t kup)
 {
@@ -127,11 +152,6 @@ void shell_feed(int mode, const Input *in, uint32_t pressed, uint32_t released, 
         ENG[mode]->input(in, pressed, released, kdown, kup);
         out_set_oct(0);
     }
-}
-void shell_knobs(int mode, KnobBar *kb)
-{
-    memset(kb, 0, sizeof *kb);
-    if (mode >= 0 && mode < NMODES && ENG[mode] && ENG[mode]->knobs) ENG[mode]->knobs(kb);
 }
 int shell_trick_on(int mode, int t)
 {
@@ -164,7 +184,6 @@ void shell_trick_param(int mode, int t, int k, int delta)
 void shell_transport_toggle(void)
 {
     clock_toggle();
-    toast(T.running ? "PLAYING" : "STOPPED", T.running ? "the engines follow the clock" : "every owed note off");
 }
 void shell_panic_all(void)
 {
@@ -187,12 +206,6 @@ void app_keys_play(const Input *in, uint32_t kdown, uint32_t kup, int part, int 
         if ((kup & BIT(k)) && live_part[k] != PART_DRUMS) out_live_off(live_part[k], live_note[k]);
     }
 }
-void shell_midi_note(int part, int note, int vel, int on)
-{
-    if (on) out_live_on(part, note, vel);
-    else out_live_off(part, note);
-}
-void shell_midi_cc(int part, int cc, int val) { out_cc(part, cc, val, clock_gen()); }
 
 /* ------------------------------------------------------------------------------------------------ capture --- */
 void capture_to_steps(int src, int drums)
@@ -244,15 +257,17 @@ static int project_blob(uint8_t *b, int max)
 int shell_project_save(int slot)
 {
     uint8_t *b = (uint8_t *)s4a_band;
-    int n = project_blob(b, PROJ_BYTES);
+    int n, h, ok = 1;
     if (slot < 0 || slot >= NPROJ) return 0;
-    for (int k = 0; k < PROJ_OBJS; k++) {
-        int off = k * 3840, len = MIN(3840, n - off);
-        if (len <= 0) { pf_store_save(OBJ_PROJ0 + slot * PROJ_OBJS + k, b, 0); continue; }
-        if (pf_store_save(OBJ_PROJ0 + slot * PROJ_OBJS + k, b + off, len) != 0) { proj_has[slot] = -1; return 0; }
+    n = project_blob(b, PROJ_BYTES);
+    h = io_begin();
+    for (int k = 0; k < PROJ_OBJS && ok; k++) {
+        int off = k * 3840, len = CLAMP(n - off, 0, 3840);
+        ok = pf_store_save(OBJ_PROJ0 + slot * PROJ_OBJS + k, len ? b + off : b, len) == 0;
     }
-    proj_has[slot] = 1;
-    return 1;
+    io_end(h);
+    proj_has[slot] = (int8_t)(ok ? 1 : -1);
+    return ok;
 }
 static int project_read(int slot, uint8_t *b)
 {
@@ -297,16 +312,14 @@ int shell_project_load(int slot)
 }
 static int autosave_write(void)
 {
-    char p[1400];
+    char p[1200];
     uint8_t *b = (uint8_t *)s4a_band;
-    int n = project_blob(b, PROJ_BYTES);
-    FILE *f;
+    int n;
+    pf_lock();
+    n = project_blob(b, PROJ_BYTES);
+    pf_unlock(0);
     snprintf(p, sizeof p, "%s/" AUTOSAVE_FILE, R36_DATA);
-    f = fopen(p, "wb");
-    if (!f) return 0;
-    fwrite(b, 1, (size_t)n, f);
-    fclose(f);
-    return 1;
+    return file_write(p, b, n) == 0;
 }
 static int autosave_read(void)
 {
@@ -359,26 +372,25 @@ int shell_project_exists(int slot)
 
 /* ------------------------------------------------------------------------------------------- platform: pf_* --- */
 uint32_t pf_ms(void) { return r36_ms(); }
-void pf_midi(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2) { midi_out(ports, st, d1, d2); }
+extern int engine_quiet;                 /* engine_view.c */
+void pf_midi(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2)
+{
+    if (engine_quiet && (st & 0xF0) == 0x90 && d2) return;
+    if (ports & PORT_USB) midi_sent(st, d1, d2);
+    midi_out(ports, st, d1, d2);
+}
 void pf_blit(int y, int h, const uint16_t *px)
 {
     (void)y; (void)h; (void)px;
 }
 void pf_leds(uint32_t b, uint32_t k) { (void)b; (void)k; }
-uint32_t pf_lock(void) { return 0; }
-void pf_unlock(uint32_t f) { (void)f; }
 void pf_backlight(int level) { (void)level; }
 static void obj_path(char *p, size_t n, int obj) { snprintf(p, n, "%s/obj%02d.bin", R36_DATA, obj); }
 int pf_store_save(int obj, const void *p, int n)
 {
     char path[1200];
-    FILE *f;
     obj_path(path, sizeof path, obj);
-    f = fopen(path, "wb");
-    if (!f) return -1;
-    if (n > 0 && fwrite(p, 1, (size_t)n, f) != (size_t)n) { fclose(f); return -1; }
-    fclose(f);
-    return 0;
+    return file_write(path, p, n);
 }
 int pf_store_load(int obj, void *p, int max)
 {
@@ -405,6 +417,11 @@ void pf_usb_host(int on) { (void)on; }
 const char *pf_usb_host_name(void) { return ""; }
 int pf_battery(void)
 {
+#ifdef __ANDROID__
+    int pc = -1;                                        /* an app may not read /sys there */
+    SDL_PowerState ps = SDL_GetPowerInfo(0, &pc);
+    return ps == SDL_POWERSTATE_CHARGING || ps == SDL_POWERSTATE_CHARGED ? 4 : pc < 0 ? -1 : pc >= 80 ? 3 : pc >= 50 ? 2 : pc >= 20 ? 1 : 0;
+#endif
     static const char *const cap[] = {"/sys/class/power_supply/battery/capacity", "/sys/class/power_supply/BAT0/capacity"};
     for (int i = 0; i < 2; i++) {
         FILE *f = fopen(cap[i], "r");
@@ -480,18 +497,85 @@ void s4a_input(const Input *in)
     (void)in;
     now_ms = pf_ms();
     clock_service();
-    for (int m = 0; m < NMODES; m++)
-        if (ENG[m] && ENG[m]->bg) ENG[m]->bg(now_ms);
-    if (settings_dirty() && !T.running) settings_save();
+    form_service();
+    for (int m = 0; m < NMODES; m++) {
+        if (!ENG[m] || !ENG[m]->bg) continue;
+        if (!T.running && cur_mode != m) continue;      /* physics nobody hears or sees */
+        int tab = tab_for_mode(m);          /* PARTICLES plays from here: its octave has to be set here too */
+        out_set_oct(tab >= 0 ? CFG.tab_oct[tab] * 12 : 0);
+        ENG[m]->bg(now_ms);
+        out_set_oct(0);
+    }
 }
 void s4a_loop(const Input *in) { s4a_input(in); }
-void shell_frame(void) { s4a_input(0); }
+
+#ifdef S4A_PLUGIN
+void shell_start(void) { if (!mu) mu = SDL_CreateMutex(); }      /* the DAW is the clock */
+void shell_stop(void) {}
+#else
+/* The clock has a thread of its own. Up to 0.11 it ran between two frames, so a slow picture made the MIDI clock and
+ * the notes late. */
+static SDL_Thread *th;
+static SDL_atomic_t th_go;
+static int timing_main(void *u)
+{
+    uint64_t f = SDL_GetPerformanceFrequency(), from = SDL_GetPerformanceCounter(), done = 0;
+    (void)u;
+    if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL) != 0) SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+#ifdef __ANDROID__
+    setpriority(PRIO_PROCESS, 0, -19);      /* what audio threads have there. SDL asks for something Android refuses */
+#endif
+#ifdef __APPLE__
+    {   /* what a DAW's MIDI thread asks for: a busy Mac may not make the clock late */
+        mach_timebase_info_data_t tb;
+        mach_timebase_info(&tb);
+        double ms = 1e6 * tb.denom / tb.numer;
+        thread_time_constraint_policy_data_t p = {(uint32_t)ms, (uint32_t)(ms * 0.2), (uint32_t)(ms * 0.6), 1};
+        thread_policy_set(mach_thread_self(), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    }
+#endif
+    while (SDL_AtomicGet(&th_go)) {
+        uint64_t due = (SDL_GetPerformanceCounter() - from) * 1000u / f;
+        if (due > done) {
+            if (due - done > 200) done = due - 200;      /* the machine was asleep: do not race through it */
+            pf_lock();
+            midi_poll();
+            for (; done < due; done++) clock_tick();
+            s4a_input(0);
+            pf_unlock(0);
+        }
+        SDL_Delay(1);
+    }
+    return 0;
+}
+void shell_start(void)
+{
+    if (th) return;
+    if (!mu) mu = SDL_CreateMutex();
+    SDL_AtomicSet(&th_go, 1);
+    th = SDL_CreateThread(timing_main, "timing", 0);
+    if (!th) r36_log("no timing thread: %s", SDL_GetError());
+}
+void shell_stop(void)
+{
+    if (!th) return;
+    SDL_AtomicSet(&th_go, 0);
+    SDL_WaitThread(th, 0);
+    th = 0;
+}
+#endif
+void shell_flush(void)
+{
+    if (settings_dirty()) settings_save();
+    cfg_flush(0);
+}
 void shell_init(void)
 {
     s4a_init();
+    S.nerd = 1;                             /* the technical names, as everywhere in the 4all family */
+    if (S.clock_src > CLK_AUTO) S.clock_src = CLK_AUTO;      /* the FM-1's Bluetooth and TRS sockets do not exist here */
     if (autosave_read()) { CFG.key = (uint8_t)H.key; CFG.scale = (uint8_t)H.scale; }
     now_ms = pf_ms();
     cur_mode = M_HUB;
 }
 void shell_save_settings(void) { settings_save(); }
-void shell_tick(void) { clock_tick(); }

@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.20 (Dec 2026) - everything by touch and mouse
+
+- **Everything works by touch and with the mouse**, on every system and in the VST3: the tempo, the MIDI device, every
+  row of SETTINGS, the song, channels, octaves, latch, panic. A phone needs no gamepad any more.
+  - **EDIT** and **PROJECT** at the foot of the screen open what holding SELECT and START shows, and its lines are
+    buttons.
+  - Values have arrows beside them; held, they go on. The port's name on top opens MIDI OUT, a tap on the BPM taps it.
+  - A step is tapped on and off, dragged up or down for its note, sideways for its velocity.
+  - Several fingers play several pads. CHORD and BASS stay with a tap, or last as long as they are held.
+  - After a touch the buttons grow and say what they do; after a button of the pad the page is as it was.
+- **The pictures of the engines stand in the middle** in every shape of screen. BREAKBEAT and HARMONY hung at the left on
+  wide screens. The names of the drums are under the ring, the chord's name is inside the circle.
+- **Fixed: "empty the box"** in PARTICLES: all of them were back at once.
+- **Fixed:** PERFORM could read nonsense for the function of a chord that was played by hand in HARMONY, and crash; on
+  480x320 the words in the setting boxes lay on each other.
+
+## 0.12 (Dec 2026, first published as part of 0.20) - daw4all's look, on every system
+
+- **It looks and handles like daw4all now.** The engine pages are daw4all's GEN screens: the engine on top, KNOBS, the
+  PICTURE and eight TRICKS always in view. PERFORM, SONG and SETTINGS follow the same look, with daw4all's themes added
+  to the five of 0.11 (thirteen in all).
+- **New tabs you can read.** Nine coloured tiles say **ON**, **PLAYING** or a red **OFF** from every page. SETTINGS > TABS
+  lists the same switches. Words on a colour keep their contrast in all thirteen themes; GIRLY and CLASSIC LIGHT got
+  slightly deeper colours for it.
+- **daw4all's button layers.** Hold SELECT for the tab, hold START for the project; a panel lists what every button does
+  there. The keyboard uses daw4all's keys, and the hints name them.
+- **BREAKBEAT is a tab again**, with its own channel. MOODS, TUNES and DICE are called HARMONY, MELODY and ALEATORIC, as
+  in daw4all.
+- **SONG:** each block says which engines it plays, and any of them can be switched per block.
+- **Windows, Linux x86_64, macOS on Intel and Nintendo Switch** join the handheld and Apple Silicon. A Switch has no MIDI
+  for homebrew: the app runs there without sound. The Mac app is self-contained and needs no Homebrew.
+- **A VST3 instrument** for macOS, Windows and Linux: seq4all inside a DAW, on its play button, tempo and position. It
+  plays the synths on other tracks, SONG lies on the DAW's timeline, and everything is saved in the DAW's project.
+- **Android**, 8.0 or newer, with a gamepad: it plays USB synths, and synth apps on the same phone. Leaving the app stops
+  the song and saves.
+- **Fixed: the clock.** It ran between two pictures, so MIDI clock and notes came up to 20 ms early or late. It has its
+  own thread now, and a slow picture no longer moves it.
+- **Fixed: SONG blocks** changed late: notes of the last block ran into the next one.
+- **Fixed: the octave of PARTICLES** hardly changed anything. An octave set in 0.11 goes back to 0, so nothing jumps.
+- **Fixed: A and B, X and Y were swapped** on the R36 when the firmware gives no button map of its own. They follow the
+  labels now, as in daw4all.
+- **Fixed:** a tab that was only looked at could start its engine; quitting with a pad held or latched left the note on;
+  a synth plugged into a Mac while another was open was not found; a note-on with velocity 0 now lets a mapped pad go;
+  unplugging a second gamepad also dropped the first;
+  the MIDI port had no name on the handhelds and on Linux;
+  on an IAC or loopMIDI bus the app followed its own clock and stood still; THRU sent nothing out; the tempo shown for
+  an external clock was wrong; settings and projects are written to a second file first, so a crash or an empty battery cannot leave half a file.
+- **Buttons that moved:** panic is START + R3 (it was a tap on SELECT), STEPS mutes with X and solos with SELECT + X, SONG
+  changes bars with L2 / R2. The whole list: `r36/docs/BUTTONS.txt`, part 8.
+- `make -C r36 test` presses every button on every page and reads the MIDI back.
+
 ## 0.11 (Dec 2026) - themes, per-tab octave, macOS
 
 - **Five themes**: CLASSIC, CLASSIC LIGHT, OLDSCHOOL (warm wood/cream synth panel), MECHA (purple and neon green)
