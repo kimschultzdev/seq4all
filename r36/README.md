@@ -8,6 +8,8 @@ of its own. 720x720 is the reference screen; every other size gets its layout fr
 
 ## Downloads
 
+From the [latest release](https://github.com/kimschultzdev/seq4all/releases/latest). Each name starts with `seq4all-<version>-`.
+
 | Package | For | MIDI |
 | --- | --- | --- |
 | `PortMaster.zip` | R36 Ultra and other aarch64 handhelds | USB, raw ALSA |
@@ -44,6 +46,8 @@ screen are those two layers. Everything else: [docs/BUTTONS.txt](docs/BUTTONS.tx
 ![themes](docs/img/themes.png)
 
 ## Android
+
+![BREAKBEAT by touch](docs/img/touch.png)
 
 Everything works by touch; a gamepad works as on the handheld. A USB
 synth is found when it is plugged in (the phone needs USB OTG). To play a synth app on the same phone, choose **OTHER

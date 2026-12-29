@@ -225,7 +225,7 @@ Everything is saved by itself, and again when you quit.
   keys A B X Y                  now Z X S A
   MOODS, TUNES, DICE            are called HARMONY, MELODY, ALEATORIC
   BREAKBEAT                     is a tab again
-  mouse and touch               reach everything since 0.2
+  mouse and touch               reach everything since 0.20
 
 ====================================================================
 9. WHEN SOMETHING IS WRONG

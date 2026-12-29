@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2 (Dec 2026) - everything by touch and mouse
+## 0.20 (Dec 2026) - everything by touch and mouse
 
 - **Everything works by touch and with the mouse**, on every system and in the VST3: the tempo, the MIDI device, every
   row of SETTINGS, the song, channels, octaves, latch, panic. A phone needs no gamepad any more.
@@ -16,7 +16,7 @@
 - **Fixed:** PERFORM could read nonsense for the function of a chord that was played by hand in HARMONY, and crash; on
   480x320 the words in the setting boxes lay on each other.
 
-## 0.12 (Dec 2026) - daw4all's look, on every system
+## 0.12 (Dec 2026, first published as part of 0.20) - daw4all's look, on every system
 
 - **It looks and handles like daw4all now.** The engine pages are daw4all's GEN screens: the engine on top, KNOBS, the
   PICTURE and eight TRICKS always in view. PERFORM, SONG and SETTINGS follow the same look, with daw4all's themes added

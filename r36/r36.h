@@ -23,7 +23,7 @@
 #include "s4a.h"
 #include "s4a_view.h"
 
-#define R36_VERSION "0.2"
+#define R36_VERSION "0.20"
 #define R36_NAME "SEQ4ALL"
 
 typedef uint32_t Col;

@@ -12,10 +12,13 @@ The same engine is also an app: for the **R36 Ultra** and other PortMaster handh
 Intel), **Windows**, **Linux**, **Android** and **Nintendo Switch** (without sound: homebrew has no MIDI there), and a **VST3**
 instrument for a DAW. It looks and handles like [daw4all](https://github.com/kimschultzdev/daw4all): nine tabs that say
 ON, PLAYING or OFF, hold SELECT for the tab, hold START for the project. PERFORM turns the buttons into an instrument,
-SONG arranges the engines in blocks. The app is in `r36/`; see [r36/README.md](r36/README.md) and every button in
+SONG arranges the engines in blocks. The mouse and fingers reach everything too.
+**Download it from the [latest release](https://github.com/kimschultzdev/seq4all/releases/latest).** The app is in `r36/`; see [r36/README.md](r36/README.md) and every button in
 [r36/docs/BUTTONS.txt](r36/docs/BUTTONS.txt).
 
 ![STEPS in the app](r36/docs/img/steps.png)
+
+![BREAKBEAT by touch, in the shape of a phone](r36/docs/img/touch.png)
 
 ![thirteen themes](r36/docs/img/themes.png)
 

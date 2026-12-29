@@ -197,7 +197,7 @@ android)
     A=$(cd "${ANDROID_TOOLS:-$SISTER/build/android}" && pwd)
     KEY=${ANDROID_KEYSTORE:-$A/debug.jks}
     [ -f "$KEY" ] || { echo "no signing key: $KEY"; exit 1; }
-    # Android installs only what is not older, and versions here are decimals: 0.11, 0.12, 0.2, 0.21
+    # Android installs only what is not older, and the number after the dot has two digits: 0.11, 0.12, 0.20, 0.21
     IFS=. read -r major minor patch <<< "$V"
     minor=$(printf '%-2s' "$minor" | tr ' ' 0)
     W=$PWD/$P
